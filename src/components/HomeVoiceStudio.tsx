@@ -105,7 +105,7 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
               alignItems: 'flex-start',
               padding: '10px 12px',
               borderRadius: 'var(--radius-md)',
-              background: 'rgba(255, 255, 255, 0.04)',
+              background: 'var(--bg-surface)',
               border: '1px solid var(--border-subtle)',
               textAlign: 'left',
             }}
@@ -149,7 +149,7 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
                 width: '36px',
                 height: '36px',
                 borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.04)',
+                background: 'var(--bg-muted)',
                 color: 'var(--text-muted)',
                 display: 'flex',
                 alignItems: 'center',
@@ -171,7 +171,7 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
               alignItems: 'flex-start',
               padding: '10px 12px',
               borderRadius: 'var(--radius-md)',
-              background: currentMode === 'transcribe' ? 'rgba(0,0,0,0.2)' : 'rgba(255, 255, 255, 0.04)',
+              background: currentMode === 'transcribe' ? 'var(--bg-disabled)' : 'var(--bg-surface)',
               border: '1px solid var(--border-subtle)',
               textAlign: 'left',
               opacity: currentMode === 'transcribe' ? 0.6 : 1,
@@ -270,8 +270,8 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
             style={{
               padding: '6px 14px',
               borderRadius: 'var(--radius-full)',
-              background: typedText.trim() ? 'var(--grad-primary)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#ffffff',
+              background: typedText.trim() ? 'var(--grad-primary)' : 'var(--bg-muted)',
+              color: typedText.trim() ? '#ffffff' : 'var(--text-muted)',
               fontSize: '12px',
               fontWeight: 700,
               display: 'flex',
@@ -429,7 +429,7 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.75)',
+            background: 'var(--bg-modal-backdrop)',
             backdropFilter: 'blur(8px)',
             zIndex: 150,
             display: 'flex',
@@ -479,7 +479,7 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
                       justifyContent: 'space-between',
                       padding: '12px 14px',
                       borderRadius: 'var(--radius-md)',
-                      background: isSelected ? 'rgba(99, 102, 241, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                      background: isSelected ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-muted)',
                       border: `1px solid ${isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
                     }}
                   >

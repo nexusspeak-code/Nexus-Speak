@@ -152,16 +152,8 @@ export const App: React.FC = () => {
     setIsRecording(false);
     setIsPaused(false);
 
-    // If native Android bridge is active, stop listening and wait for final results
-    const androidBridge = (window as any).AndroidSpeechBridge;
-    if (androidBridge && typeof androidBridge.stopListening === 'function') {
-      try {
-        androidBridge.stopListening();
-      } catch (e) {}
-    }
-
-    // Allow native Android speech recognizer a brief window to deliver final speech results
-    await new Promise((r) => setTimeout(r, 600));
+    // Finalize native Android speech immediately when ready (no fixed artificial sleep)
+    await speechAudioEngine.finalizeNativeSpeechIfNeeded(280);
 
     // 1. Capture live speech text before stopping audio engine
     const liveText = speechAudioEngine.livePreviewText.trim() || interimTranscript.trim();
@@ -223,8 +215,6 @@ export const App: React.FC = () => {
       } else if (currentMode === 'rewrite') {
         setStepMessage(`Polishing grammar and tone...`);
         finalOutput = await rewriteTextTone(spokenText, preferences.defaultTone);
-      } else {
-        await new Promise((r) => setTimeout(r, 650));
       }
 
       const newRecord: TranscriptionRecord = {

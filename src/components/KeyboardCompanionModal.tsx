@@ -79,8 +79,9 @@ export const KeyboardCompanionModal: React.FC<KeyboardCompanionModalProps> = () 
             flex: 1,
             padding: '8px 12px',
             borderRadius: 'var(--radius-md)',
-            background: platform === 'ios' ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.05)',
+            background: platform === 'ios' ? 'var(--accent-primary)' : 'var(--bg-muted)',
             color: platform === 'ios' ? '#ffffff' : 'var(--text-secondary)',
+            border: '1px solid var(--border-subtle)',
             fontSize: '12px',
             fontWeight: 600,
             display: 'flex',
@@ -99,8 +100,9 @@ export const KeyboardCompanionModal: React.FC<KeyboardCompanionModalProps> = () 
             flex: 1,
             padding: '8px 12px',
             borderRadius: 'var(--radius-md)',
-            background: platform === 'android' ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.05)',
+            background: platform === 'android' ? 'var(--accent-primary)' : 'var(--bg-muted)',
             color: platform === 'android' ? '#ffffff' : 'var(--text-secondary)',
+            border: '1px solid var(--border-subtle)',
             fontSize: '12px',
             fontWeight: 600,
             display: 'flex',
@@ -253,7 +255,8 @@ export const KeyboardCompanionModal: React.FC<KeyboardCompanionModalProps> = () 
         {/* Virtual Keyboard Keys & Special Nexus Dictation Bar */}
         <div
           style={{
-            background: 'rgba(0, 0, 0, 0.3)',
+            background: 'var(--bg-pill)',
+            border: '1px solid var(--border-subtle)',
             borderRadius: 'var(--radius-md)',
             padding: '10px',
             display: 'flex',
@@ -293,7 +296,9 @@ export const KeyboardCompanionModal: React.FC<KeyboardCompanionModalProps> = () 
                 key={k}
                 style={{
                   padding: '6px 7px',
-                  background: 'rgba(255, 255, 255, 0.08)',
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
                   borderRadius: '4px',
                   fontSize: '11px',
                   fontWeight: 600,
@@ -309,7 +314,8 @@ export const KeyboardCompanionModal: React.FC<KeyboardCompanionModalProps> = () 
             <span
               style={{
                 padding: '4px 30px',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
                 borderRadius: '4px',
                 fontSize: '11px',
                 color: 'var(--text-muted)',
@@ -327,7 +333,7 @@ export const KeyboardCompanionModal: React.FC<KeyboardCompanionModalProps> = () 
         style={{
           padding: '12px',
           borderRadius: 'var(--radius-md)',
-          background: 'rgba(255, 255, 255, 0.04)',
+          background: 'var(--bg-muted)',
           border: '1px solid var(--border-subtle)',
           fontSize: '11px',
           color: 'var(--text-muted)',

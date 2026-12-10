@@ -146,7 +146,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
                 width: '100%',
                 height: '8px',
                 borderRadius: 'var(--radius-full)',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: 'var(--bg-muted)',
                 overflow: 'hidden',
                 margin: '6px 0',
               }}
@@ -178,7 +178,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           alignItems: 'center',
           justifyContent: 'center',
           gap: '8px',
-          background: 'rgba(0, 0, 0, 0.25)',
+          background: 'var(--bg-pill)',
           padding: '4px',
           borderRadius: 'var(--radius-full)',
           border: '1px solid var(--border-subtle)',
@@ -269,7 +269,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
                 style={{
                   padding: '5px 12px',
                   borderRadius: 'var(--radius-full)',
-                  background: 'rgba(255, 255, 255, 0.08)',
+                  background: 'var(--bg-muted)',
                   color: 'var(--text-secondary)',
                   fontSize: '11px',
                   fontWeight: 600,
@@ -301,7 +301,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           className="nexus-card"
           style={{
             border: subscription.plan === 'pro' ? '2px solid #a855f7' : '1px solid rgba(168, 85, 247, 0.35)',
-            background: 'linear-gradient(180deg, rgba(168, 85, 247, 0.08) 0%, rgba(15, 22, 35, 0.8) 100%)',
+            background: 'var(--bg-card-pro)',
             position: 'relative',
             overflow: 'hidden',
           }}
@@ -326,7 +326,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
 
           <h3 style={{ fontSize: '18px', marginBottom: '4px' }}>2. Pro</h3>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '14px' }}>
-            <span style={{ fontSize: '28px', fontWeight: 800, color: '#ffffff' }}>
+            <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-primary)' }}>
               {billingPeriod === 'yearly' ? '₹1,799' : '₹199'}
             </span>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -355,7 +355,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
                 width: '100%',
                 padding: '12px',
                 borderRadius: 'var(--radius-full)',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: 'var(--bg-muted)',
                 color: 'var(--text-secondary)',
                 fontWeight: 600,
                 fontSize: '13px',
@@ -393,7 +393,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           className="nexus-card"
           style={{
             border: subscription.plan === 'premium' ? '2px solid var(--accent-emerald)' : '2px solid var(--accent-primary)',
-            background: 'linear-gradient(180deg, rgba(99, 102, 241, 0.1) 0%, rgba(15, 22, 35, 0.8) 100%)',
+            background: 'var(--bg-card-premium)',
             position: 'relative',
             overflow: 'hidden',
           }}
@@ -418,7 +418,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
 
           <h3 style={{ fontSize: '18px', marginBottom: '4px' }}>3. Premium</h3>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '14px' }}>
-            <span style={{ fontSize: '28px', fontWeight: 800, color: '#ffffff' }}>
+            <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-primary)' }}>
               {billingPeriod === 'yearly' ? '₹3,499' : '₹399'}
             </span>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -448,7 +448,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
                 width: '100%',
                 padding: '12px',
                 borderRadius: 'var(--radius-full)',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: 'var(--bg-muted)',
                 color: 'var(--text-secondary)',
                 fontWeight: 600,
                 fontSize: '13px',

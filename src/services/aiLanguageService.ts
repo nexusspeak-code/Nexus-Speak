@@ -104,6 +104,18 @@ export function normalizeSpeechForTranslation(text: string, sourceLang: string):
   return text;
 }
 
+const translationCache = new Map<string, string>();
+
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 2800): Promise<Response> {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
 export async function translateText(
   text: string,
   sourceLang: string,
@@ -118,72 +130,85 @@ export async function translateText(
   if (sl === tl) return clean;
 
   clean = normalizeSpeechForTranslation(clean, sourceLang);
+  const cacheKey = `${sl}|${tl}|${clean}`;
+  const cached = translationCache.get(cacheKey);
+  if (cached) return cached;
 
-  // 1. Google Translate GTX Free API (Universal CORS-free, works in Android WebView, iOS, and Web)
-  try {
+  // Race fastest translation engines in parallel for minimum latency
+  const fetchGtx = async (): Promise<string> => {
     const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(clean)}`;
-    const res = await fetch(gtxUrl);
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data) && Array.isArray(data[0])) {
-        let translated = '';
-        for (const item of data[0]) {
-          if (item && item[0]) {
-            translated += item[0];
-          }
-        }
-        if (translated.trim()) {
-          return translated.trim();
-        }
+    const res = await fetchWithTimeout(gtxUrl, {}, 2600);
+    if (!res.ok) throw new Error('GTX failed');
+    const data = await res.json();
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      let translated = '';
+      for (const item of data[0]) {
+        if (item && item[0]) translated += item[0];
       }
+      if (translated.trim()) return translated.trim();
     }
-  } catch (gtxErr) {
-    console.warn('Google Translate GTX error, trying alternative:', gtxErr);
+    throw new Error('GTX empty');
+  };
+
+  const fetchChromeEx = async (): Promise<string> => {
+    const gUrl = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${sl}&tl=${tl}&q=${encodeURIComponent(clean)}`;
+    const gRes = await fetchWithTimeout(gUrl, {}, 2600);
+    if (!gRes.ok) throw new Error('ChromeEx failed');
+    const gData = await gRes.json();
+    if (Array.isArray(gData) && gData[0]) {
+      const txt = String(gData[0]).trim();
+      if (txt) return txt;
+    }
+    throw new Error('ChromeEx empty');
+  };
+
+  try {
+    const fastest = await Promise.any([fetchGtx(), fetchChromeEx()]);
+    if (fastest) {
+      translationCache.set(cacheKey, fastest);
+      return fastest;
+    }
+  } catch (parallelErr) {
+    console.warn('Primary parallel translate failed, using fallback:', parallelErr);
   }
 
-  // 2. MyMemory Universal Translation API (Backup)
+  // Backup 1: Local / Vercel proxy /api/translate (only when hosted on http/https web, not Android local asset origin)
+  const isAndroidLocal =
+    typeof window !== 'undefined' &&
+    (window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net');
+
+  if (!isAndroidLocal) {
+    try {
+      const res = await fetchWithTimeout(`/api/translate?sl=${sl}&tl=${tl}&q=${encodeURIComponent(clean)}`, {}, 2500);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.translatedText && data.translatedText.trim()) {
+          const result = data.translatedText.trim();
+          translationCache.set(cacheKey, result);
+          return result;
+        }
+      }
+    } catch (err) {
+      console.warn('Local proxy fallback error:', err);
+    }
+  }
+
+  // Backup 2: MyMemory Universal Translation API
   try {
     const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${sl}|${tl}`;
-    const mmRes = await fetch(mmUrl);
+    const mmRes = await fetchWithTimeout(mmUrl, {}, 3000);
     if (mmRes.ok) {
       const mmData = await mmRes.json();
       if (mmData && mmData.responseData && mmData.responseData.translatedText) {
         const result = mmData.responseData.translatedText.trim();
-        // Check if MyMemory returned a valid translation rather than quota message
         if (result && !result.toLowerCase().includes('quota exceeded')) {
+          translationCache.set(cacheKey, result);
           return result;
         }
       }
     }
   } catch (mmErr) {
     console.warn('MyMemory translation error:', mmErr);
-  }
-
-  // 3. Try local / Vercel proxy /api/translate
-  try {
-    const res = await fetch(`/api/translate?sl=${sl}&tl=${tl}&q=${encodeURIComponent(clean)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.translatedText && data.translatedText.trim()) {
-        return data.translatedText.trim();
-      }
-    }
-  } catch (err) {
-    console.warn('Local proxy fallback error:', err);
-  }
-
-  // 4. Direct Google Translate Chrome Extension Engine
-  try {
-    const gUrl = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${sl}&tl=${tl}&q=${encodeURIComponent(clean)}`;
-    const gRes = await fetch(gUrl);
-    if (gRes.ok) {
-      const gData = await gRes.json();
-      if (Array.isArray(gData) && gData[0]) {
-        return String(gData[0]).trim();
-      }
-    }
-  } catch (err) {
-    console.warn('Direct Google Translate error:', err);
   }
 
   return clean;
@@ -197,25 +222,35 @@ export async function rewriteTextTone(
   const clean = text.trim();
   if (!clean) return '';
 
-  // 1. Try Go backend /api/rewrite
-  try {
-    const res = await fetch('http://localhost:8080/api/rewrite', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: clean,
-        tone: tone,
-        custom_instruction: customInstruction || '',
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.rewritten_text && data.rewritten_text.trim()) {
-        return data.rewritten_text.trim();
+  // Only probe local Go backend when running on localhost dev environment to avoid mobile latency
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  if (isLocalHost) {
+    try {
+      const res = await fetchWithTimeout(
+        'http://localhost:8080/api/rewrite',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: clean,
+            tone: tone,
+            custom_instruction: customInstruction || '',
+          }),
+        },
+        400
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.rewritten_text && data.rewritten_text.trim()) {
+          return data.rewritten_text.trim();
+        }
       }
+    } catch (err) {
+      // Fall through immediately to client formatter
     }
-  } catch (err) {
-    console.warn('Go backend /api/rewrite error, using client formatter:', err);
   }
 
   // Fallback local formatter

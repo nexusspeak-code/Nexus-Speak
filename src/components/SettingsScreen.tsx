@@ -108,8 +108,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             fontSize: '11px',
             padding: '3px 8px',
             borderRadius: 'var(--radius-full)',
-            background: 'rgba(255, 255, 255, 0.08)',
+            background: 'var(--bg-muted)',
             color: 'var(--text-secondary)',
+            border: '1px solid var(--border-subtle)',
           }}
         >
           {user.isGuest ? 'Guest' : 'Member'}
@@ -137,7 +138,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               value={preferences.sourceLanguage}
               onChange={(e) => onUpdatePreferences({ ...preferences, sourceLanguage: e.target.value })}
               style={{
-                background: 'rgba(255, 255, 255, 0.06)',
+                background: 'var(--bg-muted)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-md)',
                 padding: '6px 10px',
@@ -146,7 +147,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               }}
             >
               {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code} style={{ background: '#111827', color: '#fff' }}>
+                <option key={l.code} value={l.code} style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>
                   {l.name} ({l.flag})
                 </option>
               ))}
@@ -167,7 +168,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               value={preferences.targetLanguage}
               onChange={(e) => onUpdatePreferences({ ...preferences, targetLanguage: e.target.value })}
               style={{
-                background: 'rgba(255, 255, 255, 0.06)',
+                background: 'var(--bg-muted)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-md)',
                 padding: '6px 10px',
@@ -176,7 +177,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               }}
             >
               {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code} style={{ background: '#111827', color: '#fff' }}>
+                <option key={l.code} value={l.code} style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>
                   {l.name} ({l.flag})
                 </option>
               ))}
@@ -205,11 +206,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 color: 'var(--text-primary)',
               }}
             >
-              <option value="grammar" style={{ background: '#111827', color: '#fff' }}>Fix Grammar</option>
-              <option value="professional" style={{ background: '#111827', color: '#fff' }}>Professional</option>
-              <option value="friendly" style={{ background: '#111827', color: '#fff' }}>Friendly</option>
-              <option value="concise" style={{ background: '#111827', color: '#fff' }}>Concise</option>
-              <option value="formal" style={{ background: '#111827', color: '#fff' }}>Formal</option>
+              <option value="grammar" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Fix Grammar</option>
+              <option value="professional" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Professional</option>
+              <option value="friendly" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Friendly</option>
+              <option value="concise" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Concise</option>
+              <option value="formal" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)' }}>Formal</option>
             </select>
           </div>
         </div>
@@ -240,7 +241,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 width: '44px',
                 height: '24px',
                 borderRadius: 'var(--radius-full)',
-                background: preferences.historyEnabled ? 'var(--accent-emerald)' : 'rgba(255, 255, 255, 0.2)',
+                background: preferences.historyEnabled ? 'var(--accent-emerald)' : 'var(--bg-toggle-off)',
                 position: 'relative',
                 transition: 'background 0.2s ease',
               }}
@@ -275,7 +276,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 width: '44px',
                 height: '24px',
                 borderRadius: 'var(--radius-full)',
-                background: preferences.deleteAudioImmediately ? 'var(--accent-primary)' : 'rgba(255, 255, 255, 0.2)',
+                background: preferences.deleteAudioImmediately ? 'var(--accent-primary)' : 'var(--bg-toggle-off)',
                 position: 'relative',
                 transition: 'background 0.2s ease',
               }}
@@ -338,7 +339,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               style={{
                 padding: '6px 12px',
                 borderRadius: 'var(--radius-md)',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: 'var(--bg-muted)',
+                border: '1px solid var(--border-subtle)',
                 fontSize: '12px',
                 fontWeight: 600,
                 color: 'var(--text-primary)',
@@ -371,7 +373,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             style={{
               padding: '8px 12px',
               borderRadius: 'var(--radius-md)',
-              background: 'rgba(255, 255, 255, 0.04)',
+              background: 'var(--bg-muted)',
               border: '1px solid var(--border-subtle)',
               color: 'var(--text-primary)',
               fontSize: '13px',
@@ -419,14 +421,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             }}
           >
             <AlertTriangle size={24} style={{ color: 'var(--accent-rose)', margin: '0 auto 8px' }} />
-            <h4 style={{ fontSize: '14px', color: '#ffffff', marginBottom: '4px' }}>Confirm Permanent Deletion?</h4>
+            <h4 style={{ fontSize: '14px', color: 'var(--text-primary)', marginBottom: '4px' }}>Confirm Permanent Deletion?</h4>
             <p style={{ fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
               This will irreversibly delete your session, saved transcripts, and preferences.
             </p>
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
               <button
                 onClick={() => setDeleteConfirm(false)}
-                style={{ padding: '6px 14px', borderRadius: 'var(--radius-md)', background: 'rgba(255, 255, 255, 0.1)', fontSize: '12px' }}
+                style={{ padding: '6px 14px', borderRadius: 'var(--radius-md)', background: 'var(--bg-muted)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)', fontSize: '12px' }}
               >
                 Cancel
               </button>

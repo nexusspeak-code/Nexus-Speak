@@ -12,13 +12,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class TranslationHelper {
     private static final String TAG = "NexusTranslation";
-    private static final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private static final ExecutorService executor = Executors.newCachedThreadPool();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final ConcurrentHashMap<String, String> translationCache = new ConcurrentHashMap<>();
 
     public interface TranslationCallback {
         void onSuccess(String translatedText);
@@ -37,23 +39,29 @@ public class TranslationHelper {
             return;
         }
 
-        executor.execute(() -> {
-            String srcCode = cleanLanguageCode(sourceLang);
-            String tgtCode = cleanLanguageCode(targetLang);
-            String normalized = normalizeSpeech(text, srcCode);
+        String srcCode = cleanLanguageCode(sourceLang);
+        String tgtCode = cleanLanguageCode(targetLang);
+        String normalized = normalizeSpeech(text.trim(), srcCode);
+        String cacheKey = srcCode + "|" + tgtCode + "|" + normalized;
+        String cached = translationCache.get(cacheKey);
+        if (cached != null) {
+            mainHandler.post(() -> callback.onSuccess(cached));
+            return;
+        }
 
+        executor.execute(() -> {
             try {
                 String encodedText = URLEncoder.encode(normalized, StandardCharsets.UTF_8.toString());
 
-                // 1. Google Translate NMT Engine (dict-chrome-ex) - High accuracy & fast
+                // 1. Google Translate NMT Engine (dict-chrome-ex) - High accuracy & low latency
                 String chromeUrlStr = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl="
                         + srcCode + "&tl=" + tgtCode + "&q=" + encodedText;
 
                 URL url1 = new URL(chromeUrlStr);
                 HttpURLConnection conn1 = (HttpURLConnection) url1.openConnection();
                 conn1.setRequestMethod("GET");
-                conn1.setConnectTimeout(6000);
-                conn1.setReadTimeout(6000);
+                conn1.setConnectTimeout(2500);
+                conn1.setReadTimeout(2500);
                 conn1.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
 
                 if (conn1.getResponseCode() == 200) {
@@ -69,7 +77,9 @@ public class TranslationHelper {
                     if (jsonArray.length() > 0) {
                         String result = jsonArray.getString(0);
                         if (result != null && !result.trim().isEmpty()) {
-                            mainHandler.post(() -> callback.onSuccess(result.trim()));
+                            String finalRes = result.trim();
+                            translationCache.put(cacheKey, finalRes);
+                            mainHandler.post(() -> callback.onSuccess(finalRes));
                             return;
                         }
                     }
@@ -80,15 +90,15 @@ public class TranslationHelper {
 
             // 2. Google Translate GTX Endpoint Fallback
             try {
-                String encodedText = URLEncoder.encode(text, StandardCharsets.UTF_8.toString());
+                String encodedText = URLEncoder.encode(normalized, StandardCharsets.UTF_8.toString());
                 String gtxUrlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl="
                         + srcCode + "&tl=" + tgtCode + "&dt=t&q=" + encodedText;
 
                 URL url2 = new URL(gtxUrlStr);
                 HttpURLConnection conn2 = (HttpURLConnection) url2.openConnection();
                 conn2.setRequestMethod("GET");
-                conn2.setConnectTimeout(6000);
-                conn2.setReadTimeout(6000);
+                conn2.setConnectTimeout(2500);
+                conn2.setReadTimeout(2500);
                 conn2.setRequestProperty("User-Agent", "Mozilla/5.0");
 
                 if (conn2.getResponseCode() == 200) {
@@ -110,6 +120,7 @@ public class TranslationHelper {
 
                     String result = translated.toString().trim();
                     if (!result.isEmpty()) {
+                        translationCache.put(cacheKey, result);
                         mainHandler.post(() -> callback.onSuccess(result));
                         return;
                     }

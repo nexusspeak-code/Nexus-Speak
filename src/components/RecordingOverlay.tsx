@@ -65,7 +65,7 @@ export const RecordingOverlay: React.FC<RecordingOverlayProps> = ({
       style={{
         position: 'absolute',
         inset: 0,
-        background: 'rgba(8, 11, 17, 0.94)',
+        background: 'var(--bg-overlay)',
         backdropFilter: 'blur(20px)',
         zIndex: 140,
         display: 'flex',
@@ -88,7 +88,7 @@ export const RecordingOverlay: React.FC<RecordingOverlayProps> = ({
               animation: isPaused ? 'none' : 'pulse-ring 1.5s infinite',
             }}
           />
-          <span style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff', letterSpacing: '0.02em' }}>
+          <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.02em' }}>
             {isPaused ? 'RECORDING PAUSED' : 'LISTENING TO SPEECH'}
           </span>
         </div>
@@ -99,7 +99,7 @@ export const RecordingOverlay: React.FC<RecordingOverlayProps> = ({
             color: 'var(--text-muted)',
             padding: '6px',
             borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.06)',
+            background: 'var(--bg-muted)',
           }}
           title="Cancel Recording"
         >
@@ -116,8 +116,8 @@ export const RecordingOverlay: React.FC<RecordingOverlayProps> = ({
             fontSize: '52px',
             fontWeight: 700,
             letterSpacing: '-0.03em',
-            color: '#ffffff',
-            textShadow: '0 0 25px rgba(255, 255, 255, 0.2)',
+            color: 'var(--text-primary)',
+            textShadow: '0 0 25px rgba(99, 102, 241, 0.2)',
             marginBottom: '16px',
           }}
         >
@@ -151,7 +151,7 @@ export const RecordingOverlay: React.FC<RecordingOverlayProps> = ({
             maxHeight: '120px',
             overflowY: 'auto',
             padding: '12px 16px',
-            background: 'rgba(255, 255, 255, 0.04)',
+            background: 'var(--bg-surface-elevated)',
             borderRadius: 'var(--radius-md)',
             border: '1px solid var(--border-subtle)',
             fontSize: '14px',
@@ -181,7 +181,7 @@ export const RecordingOverlay: React.FC<RecordingOverlayProps> = ({
             width: '52px',
             height: '52px',
             borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.06)',
+            background: 'var(--bg-muted)',
             color: 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',
@@ -220,7 +220,7 @@ export const RecordingOverlay: React.FC<RecordingOverlayProps> = ({
             width: '52px',
             height: '52px',
             borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.06)',
+            background: 'var(--bg-muted)',
             color: isPaused ? 'var(--accent-emerald)' : 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',

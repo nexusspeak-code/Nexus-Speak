@@ -46,6 +46,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvFloatingPillText;
     private boolean isServiceRunning = false;
     private PermissionRequest pendingWebPermissionRequest;
+    private AndroidSpeechBridge speechBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -144,7 +145,8 @@ public class MainActivity extends AppCompatActivity {
             });
 
             // Register Native Speech Recognition Bridge for Android
-            webView.addJavascriptInterface(new AndroidSpeechBridge(), "AndroidSpeechBridge");
+            speechBridge = new AndroidSpeechBridge();
+            webView.addJavascriptInterface(speechBridge, "AndroidSpeechBridge");
 
             // If live auto-update URL is configured, load live; otherwise load local assets via secure WebViewAssetLoader
             if (LIVE_AUTO_UPDATE_URL != null && !LIVE_AUTO_UPDATE_URL.trim().isEmpty()) {
@@ -383,6 +385,17 @@ public class MainActivity extends AppCompatActivity {
         } catch (Throwable e) {
             e.printStackTrace();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (speechBridge != null) {
+            speechBridge.destroy();
+        }
+        if (webView != null) {
+            webView.destroy();
+        }
+        super.onDestroy();
     }
 
     @Override

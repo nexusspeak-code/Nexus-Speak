@@ -110,7 +110,7 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
             >
               <Mic size={14} strokeWidth={2.4} />
             </div>
-            <span style={{ fontWeight: 800, fontSize: '14px', letterSpacing: '-0.01em', color: '#ffffff' }}>
+            <span style={{ fontWeight: 800, fontSize: '14px', letterSpacing: '-0.01em', color: 'var(--text-primary)' }}>
               Nexus Speak
             </span>
           </div>

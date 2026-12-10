@@ -111,7 +111,8 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
             color: 'var(--text-muted)',
             padding: '4px 8px',
             borderRadius: 'var(--radius-md)',
-            background: 'rgba(255, 255, 255, 0.04)',
+            background: 'var(--bg-muted)',
+            border: '1px solid var(--border-subtle)',
           }}
           title="New Recording"
         >
@@ -176,7 +177,7 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
                 gap: '6px',
                 padding: '6px 12px',
                 borderRadius: 'var(--radius-full)',
-                background: copied ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.06)',
+                background: copied ? 'rgba(16, 185, 129, 0.16)' : 'var(--bg-muted)',
                 color: copied ? 'var(--accent-emerald)' : 'var(--text-secondary)',
                 fontSize: '12px',
                 fontWeight: 600,
@@ -194,7 +195,7 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
                 gap: '6px',
                 padding: '6px 12px',
                 borderRadius: 'var(--radius-full)',
-                background: 'rgba(255, 255, 255, 0.06)',
+                background: 'var(--bg-muted)',
                 color: 'var(--text-secondary)',
                 fontSize: '12px',
                 fontWeight: 600,
@@ -258,7 +259,7 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
             <div
               style={{
                 padding: '12px 14px',
-                background: 'rgba(0, 0, 0, 0.2)',
+                background: 'var(--bg-muted)',
                 fontSize: '13px',
                 lineHeight: 1.5,
                 color: 'var(--text-muted)',
@@ -305,7 +306,7 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'rgba(0,0,0,0.7)',
+            background: 'var(--bg-modal-backdrop)',
             backdropFilter: 'blur(6px)',
             zIndex: 160,
             display: 'flex',
@@ -339,8 +340,9 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: 'var(--radius-md)',
-                background: 'rgba(255, 255, 255, 0.05)',
+                background: 'var(--bg-muted)',
                 border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
                 fontSize: '13px',
                 marginBottom: '14px',
               }}

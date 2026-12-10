@@ -26,7 +26,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
       style={{
         position: 'absolute',
         inset: 0,
-        background: 'rgba(8, 11, 17, 0.94)',
+        background: 'var(--bg-overlay)',
         backdropFilter: 'blur(20px)',
         zIndex: 145,
         display: 'flex',
@@ -40,7 +40,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Sparkles size={16} style={{ color: 'var(--accent-primary)' }} />
-          <span style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff', letterSpacing: '0.02em' }}>
+          <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.02em' }}>
             NEXUS AI PIPELINE
           </span>
         </div>
@@ -51,7 +51,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
             color: 'var(--text-muted)',
             padding: '6px',
             borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.06)',
+            background: 'var(--bg-muted)',
           }}
           title="Cancel Operation"
         >
@@ -112,7 +112,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
         </div>
 
         {/* Step Message */}
-        <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#ffffff', marginBottom: '8px' }}>
+        <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px' }}>
           {stepMessage || 'Processing Audio...'}
         </h3>
         <p style={{ fontSize: '13px', color: 'var(--text-secondary)', maxWidth: '300px', margin: '0 auto' }}>
@@ -130,7 +130,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
             marginTop: '20px',
             padding: '6px 14px',
             borderRadius: 'var(--radius-full)',
-            background: 'rgba(255, 255, 255, 0.05)',
+            background: 'var(--bg-surface-elevated)',
             border: '1px solid var(--border-subtle)',
             fontSize: '11px',
             color: 'var(--text-muted)',
@@ -148,7 +148,7 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
           style={{
             padding: '10px 24px',
             borderRadius: 'var(--radius-full)',
-            background: 'rgba(255, 255, 255, 0.06)',
+            background: 'var(--bg-muted)',
             border: '1px solid var(--border-subtle)',
             color: 'var(--text-secondary)',
             fontSize: '13px',

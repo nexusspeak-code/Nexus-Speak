@@ -31,6 +31,13 @@ export class SpeechAudioEngine {
   public isPaused = false;
   public livePreviewText = '';
 
+  private nativeAccumulatedText = '';
+  private nativeHasFinalForCurrent = false;
+  private isStoppingNative = false;
+  private nativeResultResolver: (() => void) | null = null;
+  private activeSpeechCallback: ((text: string, isFinal: boolean) => void) | null = null;
+  private activeLangCode = 'ta-IN';
+
   async requestPermission(): Promise<boolean> {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -51,6 +58,12 @@ export class SpeechAudioEngine {
     try {
       this.audioChunks = [];
       this.livePreviewText = '';
+      this.nativeAccumulatedText = '';
+      this.nativeHasFinalForCurrent = false;
+      this.isStoppingNative = false;
+      this.nativeResultResolver = null;
+      this.activeSpeechCallback = onSpeechResult;
+      this.activeLangCode = langCode;
 
       // 1. Check for Native Android Speech Bridge (Best on Android, avoids mic hardware locking)
       const androidBridge = (window as any).AndroidSpeechBridge;
@@ -60,25 +73,59 @@ export class SpeechAudioEngine {
         this.visualizerCallback = onVisualizer;
 
         (window as any).onNativeSpeechStart = () => {
-          console.log('AndroidSpeechBridge: Speech started');
+          this.nativeHasFinalForCurrent = false;
         };
 
         (window as any).onNativeSpeechPartial = (partial: string) => {
           if (partial && partial.trim()) {
-            this.livePreviewText = partial.trim();
-            onSpeechResult(this.livePreviewText, false);
+            const combined = this.nativeAccumulatedText
+              ? `${this.nativeAccumulatedText} ${partial.trim()}`
+              : partial.trim();
+            this.livePreviewText = combined;
+            this.activeSpeechCallback?.(this.livePreviewText, false);
           }
         };
 
         (window as any).onNativeSpeechComplete = (finalText: string) => {
+          this.nativeHasFinalForCurrent = true;
           if (finalText && finalText.trim()) {
-            this.livePreviewText = finalText.trim();
-            onSpeechResult(this.livePreviewText, true);
+            this.nativeAccumulatedText = this.nativeAccumulatedText
+              ? `${this.nativeAccumulatedText} ${finalText.trim()}`
+              : finalText.trim();
+            this.livePreviewText = this.nativeAccumulatedText;
+            this.activeSpeechCallback?.(this.livePreviewText, true);
+          }
+          if (this.nativeResultResolver) {
+            const resolve = this.nativeResultResolver;
+            this.nativeResultResolver = null;
+            resolve();
+          } else if (this.isRecording && !this.isPaused && !this.isStoppingNative) {
+            // Keep continuous multi-sentence dictation alive until user taps Stop
+            try {
+              androidBridge.startListening(this.activeLangCode);
+            } catch (e) {}
           }
         };
 
         (window as any).onNativeSpeechError = (errMsg: string) => {
           console.warn('AndroidSpeechBridge error:', errMsg);
+          if (this.nativeResultResolver) {
+            const resolve = this.nativeResultResolver;
+            this.nativeResultResolver = null;
+            resolve();
+          } else if (this.isRecording && !this.isPaused && !this.isStoppingNative) {
+            // Auto-restart on transient timeout/busy while user is still speaking
+            const lower = (errMsg || '').toLowerCase();
+            if (lower.includes('timeout') || lower.includes('no speech') || lower.includes('busy')) {
+              setTimeout(() => {
+                if (this.isRecording && !this.isPaused && !this.isStoppingNative) {
+                  try {
+                    androidBridge.startListening(this.activeLangCode);
+                  } catch (e) {}
+                }
+              }, 120);
+            }
+          }
         };
 
         (window as any).onNativeRmsChanged = (rmsdB: number) => {
@@ -236,10 +283,60 @@ export class SpeechAudioEngine {
 
   pauseRecording() {
     this.isPaused = true;
+    const androidBridge = (window as any).AndroidSpeechBridge;
+    if (androidBridge && typeof androidBridge.stopListening === 'function') {
+      try {
+        androidBridge.stopListening();
+      } catch (e) {}
+    }
   }
 
   resumeRecording(langCode: string) {
     this.isPaused = false;
+    this.activeLangCode = langCode;
+    const androidBridge = (window as any).AndroidSpeechBridge;
+    if (androidBridge && typeof androidBridge.startListening === 'function') {
+      try {
+        androidBridge.startListening(langCode);
+      } catch (e) {}
+    }
+  }
+
+  async finalizeNativeSpeechIfNeeded(maxWaitMs = 280): Promise<void> {
+    const androidBridge = (window as any).AndroidSpeechBridge;
+    if (!androidBridge || typeof androidBridge.stopListening !== 'function') {
+      return;
+    }
+
+    this.isStoppingNative = true;
+
+    // If we already have the final text (or nothing more pending), finish immediately with zero delay
+    if (this.nativeHasFinalForCurrent && this.livePreviewText.trim()) {
+      try {
+        androidBridge.stopListening();
+      } catch (e) {}
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.nativeResultResolver = null;
+        resolve();
+      }, maxWaitMs);
+
+      this.nativeResultResolver = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+
+      try {
+        androidBridge.stopListening();
+      } catch (e) {
+        clearTimeout(timer);
+        this.nativeResultResolver = null;
+        resolve();
+      }
+    });
   }
 
   // Stops recording and returns recorded 16kHz mono WAV Blob
@@ -280,69 +377,91 @@ export class SpeechAudioEngine {
     audioBlob: Blob,
     langCode: string
   ): Promise<TranscriptionBackendResult> {
-    // 1. Try local Vite proxy, Vercel /api/transcribe, or configured backend URL
-    try {
-      const customBackend = typeof window !== 'undefined' ? localStorage.getItem('nexus_speak_backend_url') : null;
-      let endpoint = `/api/transcribe?lang=${encodeURIComponent(langCode)}`;
+    const customBackend = typeof window !== 'undefined' ? localStorage.getItem('nexus_speak_backend_url') : null;
+    const isAndroidLocal =
+      typeof window !== 'undefined' &&
+      (window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net');
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-      if (customBackend && customBackend.trim()) {
-        endpoint = `${customBackend.trim().replace(/\/$/, '')}/api/transcribe?lang=${encodeURIComponent(langCode)}`;
-      }
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'audio/wav' },
-        body: audioBlob,
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.transcript && data.transcript.trim()) {
-          return {
-            transcript: data.transcript.trim(),
-            confidence: data.confidence,
-          };
+    // 1. Try local Vite proxy, Vercel /api/transcribe, or user-configured backend URL
+    if (!isAndroidLocal || (customBackend && customBackend.trim())) {
+      try {
+        let endpoint = `/api/transcribe?lang=${encodeURIComponent(langCode)}`;
+        if (customBackend && customBackend.trim()) {
+          endpoint = `${customBackend.trim().replace(/\/$/, '')}/api/transcribe?lang=${encodeURIComponent(langCode)}`;
         }
+
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'audio/wav' },
+          body: audioBlob,
+          signal: controller.signal,
+        });
+        clearTimeout(tid);
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data.transcript && data.transcript.trim()) {
+            return {
+              transcript: data.transcript.trim(),
+              confidence: data.confidence,
+            };
+          }
+        }
+      } catch (err: any) {
+        console.warn('Vite / Vercel /api/transcribe error, trying alternative:', err);
       }
-    } catch (err: any) {
-      console.warn('Vite / Vercel /api/transcribe error, trying alternative:', err);
     }
 
-    // 2. Try Go backend directly if running (port 8080)
-    try {
-      const formData = new FormData();
-      formData.append('audio', audioBlob, 'recording.wav');
-      formData.append('lang', langCode);
+    // 2. Try Go backend directly ONLY when running on localhost dev machine
+    if (isLocalHost) {
+      try {
+        const formData = new FormData();
+        formData.append('audio', audioBlob, 'recording.wav');
+        formData.append('lang', langCode);
 
-      const res = await fetch(`http://localhost:8080/api/transcribe?lang=${encodeURIComponent(langCode)}`, {
-        method: 'POST',
-        body: formData,
-      });
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 600);
+        const res = await fetch(`http://localhost:8080/api/transcribe?lang=${encodeURIComponent(langCode)}`, {
+          method: 'POST',
+          body: formData,
+          signal: controller.signal,
+        });
+        clearTimeout(tid);
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.transcript && data.transcript.trim()) {
-          return {
-            transcript: data.transcript.trim(),
-            confidence: data.confidence,
-          };
+        if (res.ok) {
+          const data = await res.json();
+          if (data.transcript && data.transcript.trim()) {
+            return {
+              transcript: data.transcript.trim(),
+              confidence: data.confidence,
+            };
+          }
         }
+      } catch (backendErr) {
+        // Ignored
       }
-    } catch (backendErr) {
-      // Ignored
     }
 
     // 3. Fallback: Direct Google Cloud Chromium Speech Recognition API
     try {
       const googleSpeechKey = 'AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw';
       const targetUrl = `https://www.google.com/speech-api/v2/recognize?client=chromium&lang=${encodeURIComponent(langCode)}&key=${googleSpeechKey}`;
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), 4000);
       const res = await fetch(targetUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'audio/l16; rate=16000',
         },
         body: audioBlob,
+        signal: controller.signal,
       });
+      clearTimeout(tid);
 
       if (res.ok) {
         const textResp = await res.text();

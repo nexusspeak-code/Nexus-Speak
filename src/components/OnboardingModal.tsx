@@ -27,7 +27,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       style={{
         position: 'absolute',
         inset: 0,
-        background: 'rgba(8, 11, 17, 0.95)',
+        background: 'var(--bg-overlay)',
         backdropFilter: 'blur(24px)',
         zIndex: 200,
         display: 'flex',
@@ -63,7 +63,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             color: 'var(--text-muted)',
             padding: '6px',
             borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.05)',
+            background: 'var(--bg-muted)',
+            border: '1px solid var(--border-subtle)',
           }}
         >
           <X size={18} />
@@ -240,7 +241,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   width: '100%',
                   padding: '12px',
                   borderRadius: 'var(--radius-full)',
-                  background: 'rgba(255, 255, 255, 0.05)',
+                  background: 'var(--bg-muted)',
                   border: '1px solid var(--border-subtle)',
                   color: 'var(--text-primary)',
                   fontWeight: 600,
@@ -286,6 +287,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     borderRadius: 'var(--radius-md)',
                     background: 'var(--bg-surface-elevated)',
                     border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-primary)',
                     fontSize: '14px',
                   }}
                 />
@@ -306,6 +308,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     borderRadius: 'var(--radius-md)',
                     background: 'var(--bg-surface-elevated)',
                     border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-primary)',
                     fontSize: '14px',
                   }}
                 />

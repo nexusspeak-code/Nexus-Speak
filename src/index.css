@@ -8,8 +8,21 @@
   --bg-app: #080b11;
   --bg-surface: #0f1623;
   --bg-surface-elevated: #162032;
-  --bg-glass: rgba(18, 26, 42, 0.75);
+  --bg-muted: rgba(255, 255, 255, 0.05);
+  --bg-muted-hover: rgba(255, 255, 255, 0.09);
+  --bg-pill: rgba(0, 0, 0, 0.35);
+  --bg-disabled: rgba(0, 0, 0, 0.22);
+  --bg-glass: rgba(18, 26, 42, 0.78);
+  --bg-overlay: rgba(8, 11, 17, 0.94);
+  --bg-modal-backdrop: rgba(0, 0, 0, 0.72);
+  --bg-toggle-off: rgba(255, 255, 255, 0.2);
+  --bg-toast: #1e293b;
+  --text-toast: #f8fafc;
+  --bg-card-pro: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, rgba(15, 22, 35, 0.85) 100%);
+  --bg-card-premium: linear-gradient(180deg, rgba(99, 102, 241, 0.12) 0%, rgba(15, 22, 35, 0.85) 100%);
+  --shell-border: rgba(255, 255, 255, 0.08);
   --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.16);
   --border-glow: rgba(99, 102, 241, 0.35);
 
   --text-primary: #f8fafc;
@@ -45,16 +58,29 @@
 }
 
 [data-theme="light"] {
-  --bg-app: #f1f5f9;
+  --bg-app: #eef2f7;
   --bg-surface: #ffffff;
   --bg-surface-elevated: #f8fafc;
-  --bg-glass: rgba(255, 255, 255, 0.85);
-  --border-subtle: rgba(15, 23, 42, 0.08);
-  --border-glow: rgba(99, 102, 241, 0.4);
+  --bg-muted: rgba(15, 23, 42, 0.045);
+  --bg-muted-hover: rgba(15, 23, 42, 0.08);
+  --bg-pill: #f1f5f9;
+  --bg-disabled: #f1f5f9;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --bg-overlay: rgba(248, 250, 252, 0.96);
+  --bg-modal-backdrop: rgba(15, 23, 42, 0.45);
+  --bg-toggle-off: #cbd5e1;
+  --bg-toast: #0f172a;
+  --text-toast: #ffffff;
+  --bg-card-pro: linear-gradient(180deg, rgba(168, 85, 247, 0.07) 0%, #ffffff 100%);
+  --bg-card-premium: linear-gradient(180deg, rgba(99, 102, 241, 0.08) 0%, #ffffff 100%);
+  --shell-border: rgba(15, 23, 42, 0.09);
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-hover: rgba(99, 102, 241, 0.25);
+  --border-glow: rgba(99, 102, 241, 0.35);
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --text-muted: #64748b;
   --text-inverse: #ffffff;
 
   --grad-primary-subtle: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%);
@@ -241,7 +267,7 @@ input, textarea, select {
   .shell-wrapper:not(.expanded-mode) {
     height: 92vh;
     border-radius: 40px;
-    border: 6px solid rgba(255, 255, 255, 0.08);
+    border: 6px solid var(--shell-border);
     overflow: hidden;
     margin: 20px auto;
   }
@@ -266,12 +292,13 @@ input, textarea, select {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--bg-pill);
   padding: 4px 14px;
   border-radius: var(--radius-full);
   border: 1px solid var(--border-subtle);
   font-size: 11px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 /* Main Content Screen Area */
@@ -335,7 +362,7 @@ input, textarea, select {
 /* Mode Switcher Tabs */
 .mode-pill-bar {
   display: flex;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--bg-pill);
   padding: 4px;
   border-radius: var(--radius-full);
   border: 1px solid var(--border-subtle);
@@ -441,7 +468,7 @@ input, textarea, select {
 }
 
 .nexus-card:hover {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-hover);
 }
 
 /* Tone Selector Chips */
@@ -457,7 +484,7 @@ input, textarea, select {
   border-radius: var(--radius-full);
   font-size: 12px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-muted);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   white-space: nowrap;
@@ -479,13 +506,13 @@ input, textarea, select {
   top: 60px;
   left: 50%;
   transform: translateX(-50%);
-  background: #1e293b;
-  color: #f8fafc;
+  background: var(--bg-toast);
+  color: var(--text-toast);
   padding: 8px 16px;
   border-radius: var(--radius-full);
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-md);
   z-index: 100;
   animation: fadeIn 0.2s ease;

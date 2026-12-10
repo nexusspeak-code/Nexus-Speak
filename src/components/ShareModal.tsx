@@ -70,7 +70,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
       style={{
         position: 'absolute',
         inset: 0,
-        background: 'rgba(0,0,0,0.7)',
+        background: 'var(--bg-modal-backdrop)',
         backdropFilter: 'blur(8px)',
         zIndex: 180,
         display: 'flex',
@@ -101,7 +101,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
         <div
           style={{
             padding: '12px',
-            background: 'rgba(0, 0, 0, 0.25)',
+            background: 'var(--bg-muted)',
             borderRadius: 'var(--radius-md)',
             border: '1px solid var(--border-subtle)',
             fontSize: '12px',
@@ -162,7 +162,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
               gap: '6px',
               padding: '12px 8px',
               borderRadius: 'var(--radius-md)',
-              background: 'rgba(255, 255, 255, 0.05)',
+              background: 'var(--bg-muted)',
               border: '1px solid var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
@@ -178,8 +178,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
             width: '100%',
             padding: '12px',
             borderRadius: 'var(--radius-full)',
-            background: copied ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+            background: copied ? 'rgba(16, 185, 129, 0.2)' : 'var(--bg-muted)',
             color: copied ? 'var(--accent-emerald)' : 'var(--text-primary)',
+            border: '1px solid var(--border-subtle)',
             fontWeight: 600,
             fontSize: '13px',
             display: 'flex',
