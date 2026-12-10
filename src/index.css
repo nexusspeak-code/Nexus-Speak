@@ -8,6 +8,8 @@
   --bg-app: #080b11;
   --bg-surface: #0f1623;
   --bg-surface-elevated: #162032;
+  --bg-input: rgba(8, 13, 24, 0.85);
+  --border-input: rgba(148, 163, 184, 0.2);
   --bg-muted: rgba(255, 255, 255, 0.05);
   --bg-muted-hover: rgba(255, 255, 255, 0.09);
   --bg-pill: rgba(0, 0, 0, 0.35);
@@ -61,6 +63,8 @@
   --bg-app: #eef2f7;
   --bg-surface: #ffffff;
   --bg-surface-elevated: #f8fafc;
+  --bg-input: #ffffff;
+  --border-input: rgba(15, 23, 42, 0.14);
   --bg-muted: rgba(15, 23, 42, 0.045);
   --bg-muted-hover: rgba(15, 23, 42, 0.08);
   --bg-pill: #f1f5f9;
@@ -519,4 +523,20 @@ input, textarea, select {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.auth-input-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border-input);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.auth-input-box:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
 }
