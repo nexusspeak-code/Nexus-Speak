@@ -22,6 +22,7 @@ interface SettingsScreenProps {
   onUpdatePreferences: (prefs: UserPreferences) => void;
   user: UserProfile;
   onOpenPrivacyModal: () => void;
+  onSignOut: () => void;
   onDeleteAccount: () => void;
 }
 
@@ -30,6 +31,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onUpdatePreferences,
   user,
   onOpenPrivacyModal,
+  onSignOut,
   onDeleteAccount,
 }) => {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -103,18 +105,24 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
         </div>
 
-        <span
+        <button
+          onClick={onSignOut}
           style={{
             fontSize: '11px',
-            padding: '3px 8px',
+            fontWeight: 700,
+            padding: '6px 12px',
             borderRadius: 'var(--radius-full)',
             background: 'var(--bg-muted)',
-            color: 'var(--text-secondary)',
+            color: 'var(--text-primary)',
             border: '1px solid var(--border-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
           }}
         >
-          {user.isGuest ? 'Guest' : 'Member'}
-        </span>
+          <LogOut size={12} />
+          <span>Sign Out</span>
+        </button>
       </div>
 
       {/* Language & AI Defaults */}

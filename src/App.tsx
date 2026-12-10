@@ -9,24 +9,31 @@ import {
   UserProfile,
 } from './types';
 import {
-  loadPreferences,
-  savePreferences,
-  loadHistory,
-  saveHistory,
-  addHistoryRecord,
-  deleteHistoryRecord,
-  clearAllHistory,
-  loadSubscription,
-  saveSubscription,
-  loadUser,
-  saveUser,
+  DEFAULT_PREFERENCES,
+  DEFAULT_SUBSCRIPTION,
   DEFAULT_USER,
 } from './services/storageService';
+import {
+  loadUserPreferencesLocal,
+  saveUserPreferencesLocal,
+  loadUserSubscriptionLocal,
+  saveUserSubscriptionLocal,
+  loadUserHistoryLocal,
+  saveUserHistoryLocal,
+  fetchUserCloudState,
+  syncPreferencesToCloud,
+  syncSubscriptionToCloud,
+  syncTranscriptionUpsert,
+  syncTranscriptionDelete,
+  syncTranscriptionsClear,
+} from './services/cloudSyncService';
+import { supabase } from './services/supabaseClient';
 import { speechAudioEngine } from './services/speechService';
 import { translateText, rewriteTextTone, SampleSpeechPrompt } from './services/aiLanguageService';
 
 import { HeaderIsland } from './components/HeaderIsland';
 import { BottomNav } from './components/BottomNav';
+import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
 import { HomeVoiceStudio } from './components/HomeVoiceStudio';
 import { RecordingOverlay } from './components/RecordingOverlay';
@@ -39,18 +46,31 @@ import { KeyboardCompanionModal } from './components/KeyboardCompanionModal';
 import { ShareModal } from './components/ShareModal';
 
 export const App: React.FC = () => {
+  // Authentication States (Mandatory Login)
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
+
   // Persistence States
-  const [preferences, setPreferences] = useState<UserPreferences>(loadPreferences);
-  const [subscription, setSubscription] = useState<SubscriptionState>(loadSubscription);
-  const [user, setUser] = useState<UserProfile>(loadUser);
-  const [historyRecords, setHistoryRecords] = useState<TranscriptionRecord[]>(loadHistory);
+  const [preferences, setPreferences] = useState<UserPreferences>(() => {
+    try {
+      const savedTheme = localStorage.getItem('nexus_speak_theme_v1');
+      return {
+        ...DEFAULT_PREFERENCES,
+        theme: savedTheme === 'light' ? 'light' : 'dark',
+      };
+    } catch {
+      return DEFAULT_PREFERENCES;
+    }
+  });
+  const [subscription, setSubscription] = useState<SubscriptionState>(DEFAULT_SUBSCRIPTION);
+  const [user, setUser] = useState<UserProfile>(DEFAULT_USER);
+  const [historyRecords, setHistoryRecords] = useState<TranscriptionRecord[]>([]);
 
   // Navigation & Shell States
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('studio');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
-    return !localStorage.getItem('nexus_speak_onboarded_v1');
-  });
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [shareText, setShareText] = useState<string | null>(null);
 
   // Active Studio States
@@ -71,12 +91,118 @@ export const App: React.FC = () => {
   // Sync theme to root DOM
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', preferences.theme);
+    try {
+      localStorage.setItem('nexus_speak_theme_v1', preferences.theme);
+    } catch {}
   }, [preferences.theme]);
+
+  // Mandatory Supabase Auth Listener & Cloud Hydration
+  useEffect(() => {
+    let isMounted = true;
+
+    const notifyAndroidAuth = (loggedIn: boolean) => {
+      try {
+        (window as any).AndroidAuthBridge?.setLoggedIn?.(loggedIn);
+      } catch {}
+    };
+
+    const hydrateAuthenticatedUser = async (supaUser: any) => {
+      const uid = supaUser.id;
+      const email = supaUser.email || 'user@nexusspeak.ai';
+      const displayName =
+        supaUser.user_metadata?.full_name ||
+        email.split('@')[0] ||
+        'Nexus User';
+
+      const profile: UserProfile = {
+        id: uid,
+        email,
+        name: displayName,
+        isGuest: false,
+      };
+
+      // Instant 0ms hydration from per-user local cache
+      const localPrefs = loadUserPreferencesLocal(uid);
+      const localSub = loadUserSubscriptionLocal(uid);
+      const localHist = loadUserHistoryLocal(uid);
+
+      if (!isMounted) return;
+      setUser(profile);
+      setPreferences(localPrefs);
+      setSourceLang(localPrefs.sourceLanguage || 'ta-IN');
+      setTargetLang(localPrefs.targetLanguage || 'en-IN');
+      setSubscription(localSub);
+      setHistoryRecords(localHist);
+      setIsAuthenticated(true);
+      setAuthLoading(false);
+      notifyAndroidAuth(true);
+
+      // Non-blocking background cloud sync
+      const cloud = await fetchUserCloudState(uid, email, displayName);
+      if (!isMounted) return;
+      if (cloud.preferences) {
+        setPreferences(cloud.preferences);
+        setSourceLang(cloud.preferences.sourceLanguage || 'ta-IN');
+        setTargetLang(cloud.preferences.targetLanguage || 'en-IN');
+      }
+      if (cloud.subscription) {
+        setSubscription(cloud.subscription);
+      }
+      if (cloud.history) {
+        setHistoryRecords(cloud.history);
+      }
+    };
+
+    const clearToLoginScreen = () => {
+      if (!isMounted) return;
+      setIsAuthenticated(false);
+      setUser(DEFAULT_USER);
+      setHistoryRecords([]);
+      setCurrentRecord(null);
+      setActiveScreen('studio');
+      setAuthLoading(false);
+      notifyAndroidAuth(false);
+    };
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!isMounted) return;
+      if (session?.user) {
+        void hydrateAuthenticatedUser(session.user);
+      } else {
+        clearToLoginScreen();
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!isMounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+        setIsAuthenticated(false);
+        setAuthLoading(false);
+        notifyAndroidAuth(false);
+        return;
+      }
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setIsPasswordRecovery(false);
+        clearToLoginScreen();
+      } else if (session?.user) {
+        setIsPasswordRecovery(false);
+        void hydrateAuthenticatedUser(session.user);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
 
   // Handle Preferences updates
   const handleUpdatePreferences = (newPrefs: UserPreferences) => {
     setPreferences(newPrefs);
-    savePreferences(newPrefs);
+    if (isAuthenticated && user.id) {
+      void syncPreferencesToCloud(user.id, user.email, user.name, newPrefs);
+    }
   };
 
   // Quota & Subscription updater
@@ -96,7 +222,9 @@ export const App: React.FC = () => {
       totalUnits: units,
     };
     setSubscription(updated);
-    saveSubscription(updated);
+    if (isAuthenticated && user.id) {
+      void syncSubscriptionToCloud(user.id, updated);
+    }
   };
 
   // Recording controls
@@ -203,7 +331,9 @@ export const App: React.FC = () => {
         unitsRemaining: Math.max(0, subscription.unitsRemaining - 1),
       };
       setSubscription(updatedSub);
-      saveSubscription(updatedSub);
+      if (user.id) {
+        void syncSubscriptionToCloud(user.id, updatedSub);
+      }
     }
 
     try {
@@ -236,8 +366,10 @@ export const App: React.FC = () => {
 
       // Save to history if history is enabled
       if (preferences.historyEnabled) {
-        const updatedHistory = addHistoryRecord(newRecord, true);
+        const updatedHistory = [newRecord, ...historyRecords];
         setHistoryRecords(updatedHistory);
+        saveUserHistoryLocal(user.id, updatedHistory);
+        void syncTranscriptionUpsert(user.id, newRecord);
       }
     } catch (err) {
       alert('An error occurred during speech synthesis. Please retry.');
@@ -263,7 +395,8 @@ export const App: React.FC = () => {
       if (preferences.historyEnabled) {
         const updatedList = historyRecords.map((r) => (r.id === updated.id ? updated : r));
         setHistoryRecords(updatedList);
-        saveHistory(updatedList);
+        saveUserHistoryLocal(user.id, updatedList);
+        void syncTranscriptionUpsert(user.id, updated);
       }
     } finally {
       setIsApplyingTone(false);
@@ -281,7 +414,8 @@ export const App: React.FC = () => {
     if (preferences.historyEnabled) {
       const updatedList = historyRecords.map((r) => (r.id === updated.id ? updated : r));
       setHistoryRecords(updatedList);
-      saveHistory(updatedList);
+      saveUserHistoryLocal(user.id, updatedList);
+      void syncTranscriptionUpsert(user.id, updated);
     }
   };
 
@@ -292,25 +426,25 @@ export const App: React.FC = () => {
     if (!exists) {
       const updated = [currentRecord, ...historyRecords];
       setHistoryRecords(updated);
-      saveHistory(updated);
+      saveUserHistoryLocal(user.id, updated);
+      void syncTranscriptionUpsert(user.id, currentRecord);
     }
   };
 
-  // Account Deletion
-  const handleDeleteAccount = () => {
-    clearAllHistory();
+  // Sign Out
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+  };
+
+  // Account Data Purge & Sign Out
+  const handleDeleteAccount = async () => {
+    if (user.id) {
+      saveUserHistoryLocal(user.id, []);
+      await syncTranscriptionsClear(user.id);
+    }
     setHistoryRecords([]);
-    const freshUser: UserProfile = {
-      id: 'usr_guest_' + Math.random().toString(36).substring(2, 9),
-      email: 'guest@nexusspeak.ai',
-      name: 'Nexus Guest',
-      isGuest: true,
-    };
-    setUser(freshUser);
-    saveUser(freshUser);
-    localStorage.removeItem('nexus_speak_onboarded_v1');
-    setShowOnboarding(true);
-    alert('Account and history records have been permanently purged.');
+    await supabase.auth.signOut();
+    alert('Your saved transcripts and session have been cleared.');
   };
 
   return (
@@ -321,6 +455,58 @@ export const App: React.FC = () => {
 
       {/* Main Shell Chassis */}
       <div className={`shell-wrapper ${isExpanded ? 'expanded-mode' : ''}`}>
+        {authLoading ? (
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '12px',
+              padding: '24px',
+            }}
+          >
+            <div
+              style={{
+                width: '54px',
+                height: '54px',
+                borderRadius: '16px',
+                background: 'var(--grad-primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#ffffff',
+                boxShadow: 'var(--shadow-glow)',
+              }}
+            >
+              <span style={{ fontSize: '24px' }}>🎙️</span>
+            </div>
+            <div style={{ fontWeight: 800, fontSize: '18px', color: 'var(--text-primary)' }}>
+              Nexus Speak
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Checking session...</div>
+          </div>
+        ) : !isAuthenticated || isPasswordRecovery ? (
+          <AuthScreen
+            theme={preferences.theme}
+            onToggleTheme={() =>
+              handleUpdatePreferences({
+                ...preferences,
+                theme: preferences.theme === 'dark' ? 'light' : 'dark',
+              })
+            }
+            recoveryMode={isPasswordRecovery}
+            onRecoveryComplete={() => {
+              setIsPasswordRecovery(false);
+              setIsAuthenticated(true);
+              try {
+                (window as any).AndroidAuthBridge?.setLoggedIn?.(true);
+              } catch {}
+            }}
+          />
+        ) : (
+          <>
         {/* Top Notch & Status Bar */}
         <HeaderIsland
           theme={preferences.theme}
@@ -386,15 +572,20 @@ export const App: React.FC = () => {
                   r.id === id ? { ...r, isFavourite: !r.isFavourite } : r
                 );
                 setHistoryRecords(updated);
-                saveHistory(updated);
+                saveUserHistoryLocal(user.id, updated);
+                const toggled = updated.find((r) => r.id === id);
+                if (toggled) void syncTranscriptionUpsert(user.id, toggled);
               }}
               onDeleteRecord={(id) => {
-                const updated = deleteHistoryRecord(id);
+                const updated = historyRecords.filter((r) => r.id !== id);
                 setHistoryRecords(updated);
+                saveUserHistoryLocal(user.id, updated);
+                void syncTranscriptionDelete(user.id, id);
               }}
               onClearAll={() => {
-                clearAllHistory();
                 setHistoryRecords([]);
+                saveUserHistoryLocal(user.id, []);
+                void syncTranscriptionsClear(user.id);
               }}
               onNavigateStudio={() => setActiveScreen('studio')}
             />
@@ -418,6 +609,7 @@ export const App: React.FC = () => {
               onUpdatePreferences={handleUpdatePreferences}
               user={user}
               onOpenPrivacyModal={() => setShowOnboarding(true)}
+              onSignOut={handleSignOut}
               onDeleteAccount={handleDeleteAccount}
             />
           )}
@@ -454,28 +646,17 @@ export const App: React.FC = () => {
           onCancel={() => setIsProcessing(false)}
         />
 
-        {/* Welcome Onboarding Modal */}
+        {/* Welcome / Privacy Policy Modal */}
         <OnboardingModal
           isOpen={showOnboarding}
           onClose={() => {
             setShowOnboarding(false);
-            localStorage.setItem('nexus_speak_onboarded_v1', 'true');
           }}
           onCompleteGuest={() => {
             setShowOnboarding(false);
-            localStorage.setItem('nexus_speak_onboarded_v1', 'true');
           }}
-          onSignInUser={(email, name) => {
-            const updated: UserProfile = {
-              id: 'usr_' + Date.now(),
-              email,
-              name,
-              isGuest: false,
-            };
-            setUser(updated);
-            saveUser(updated);
+          onSignInUser={() => {
             setShowOnboarding(false);
-            localStorage.setItem('nexus_speak_onboarded_v1', 'true');
           }}
         />
 
@@ -486,6 +667,8 @@ export const App: React.FC = () => {
             onClose={() => setShareText(null)}
             textToShare={shareText}
           />
+        )}
+          </>
         )}
       </div>
     </div>

@@ -28,7 +28,8 @@
         android:gravity="center_vertical"
         android:elevation="12dp"
         android:clickable="true"
-        android:focusable="true">
+        android:focusable="true"
+        android:visibility="gone">
 
         <ImageView
             android:layout_width="16dp"

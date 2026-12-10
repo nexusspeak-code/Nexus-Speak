@@ -144,9 +144,10 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
-            // Register Native Speech Recognition Bridge for Android
+            // Register Native Speech & Auth Bridges for Android
             speechBridge = new AndroidSpeechBridge();
             webView.addJavascriptInterface(speechBridge, "AndroidSpeechBridge");
+            webView.addJavascriptInterface(new AndroidAuthBridge(), "AndroidAuthBridge");
 
             // If live auto-update URL is configured, load live; otherwise load local assets via secure WebViewAssetLoader
             if (LIVE_AUTO_UPDATE_URL != null && !LIVE_AUTO_UPDATE_URL.trim().isEmpty()) {
@@ -154,6 +155,20 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 webView.loadUrl(LOCAL_FALLBACK_URL);
             }
+        }
+    }
+
+    public class AndroidAuthBridge {
+        @android.webkit.JavascriptInterface
+        public void setLoggedIn(final boolean loggedIn) {
+            runOnUiThread(() -> {
+                if (layoutFloatingPill != null) {
+                    layoutFloatingPill.setVisibility(loggedIn ? View.VISIBLE : View.GONE);
+                }
+                if (!loggedIn && isServiceRunning) {
+                    stopFloatingService();
+                }
+            });
         }
     }
 
