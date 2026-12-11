@@ -1,12 +1,17 @@
 package com.nexusspeak.app;
 
 import android.Manifest;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.View;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -23,10 +28,14 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 public class MainActivity extends AppCompatActivity {
     // =========================================================================
@@ -145,10 +154,11 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
-            // Register Native Speech & Auth Bridges for Android
+            // Register Native Speech, Auth & Export Bridges for Android
             speechBridge = new AndroidSpeechBridge();
             webView.addJavascriptInterface(speechBridge, "AndroidSpeechBridge");
             webView.addJavascriptInterface(new AndroidAuthBridge(), "AndroidAuthBridge");
+            webView.addJavascriptInterface(new AndroidExportBridge(), "AndroidExportBridge");
 
             // If live auto-update URL is configured, load live; otherwise load local assets via secure WebViewAssetLoader
             if (LIVE_AUTO_UPDATE_URL != null && !LIVE_AUTO_UPDATE_URL.trim().isEmpty()) {
@@ -188,6 +198,82 @@ public class MainActivity extends AppCompatActivity {
                         new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
                 insetsController.setAppearanceLightStatusBars(isLight);
                 insetsController.setAppearanceLightNavigationBars(isLight);
+            });
+        }
+    }
+
+    public class AndroidExportBridge {
+        @android.webkit.JavascriptInterface
+        public void saveFile(final String filename, final String mimeType, final String base64Data, final boolean openShare) {
+            runOnUiThread(() -> {
+                try {
+                    String safeName = (filename == null || filename.trim().isEmpty())
+                            ? "nexus_speak_export_" + System.currentTimeMillis() + ".pdf"
+                            : filename.replaceAll("[^a-zA-Z0-9._-]", "_");
+                    String safeMime = (mimeType == null || mimeType.trim().isEmpty())
+                            ? "application/pdf"
+                            : mimeType;
+                    byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+
+                    boolean savedToDownloads = false;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        try {
+                            ContentValues values = new ContentValues();
+                            values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                            values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NexusSpeak");
+                            values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                            ContentResolver resolver = getContentResolver();
+                            Uri itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                            if (itemUri != null) {
+                                try (OutputStream os = resolver.openOutputStream(itemUri)) {
+                                    if (os != null) {
+                                        os.write(bytes);
+                                        os.flush();
+                                        savedToDownloads = true;
+                                    }
+                                }
+                                values.clear();
+                                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                                resolver.update(itemUri, values, null, null);
+                            }
+                        } catch (Throwable ignored) {
+                            savedToDownloads = false;
+                        }
+                    }
+
+                    File exportDir = new File(getCacheDir(), "exports");
+                    if (!exportDir.exists()) {
+                        exportDir.mkdirs();
+                    }
+                    File cacheFile = new File(exportDir, safeName);
+                    try (FileOutputStream fos = new FileOutputStream(cacheFile)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+
+                    if (savedToDownloads) {
+                        Toast.makeText(MainActivity.this, "Saved to Downloads/NexusSpeak/" + safeName, Toast.LENGTH_LONG).show();
+                    }
+
+                    if (openShare || !savedToDownloads) {
+                        Uri contentUri = FileProvider.getUriForFile(
+                                MainActivity.this,
+                                getPackageName() + ".fileprovider",
+                                cacheFile
+                        );
+                        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                        shareIntent.setType(safeMime);
+                        shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                        shareIntent.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                        shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(shareIntent, "Save or Share " + safeName));
+                    }
+                } catch (Throwable e) {
+                    e.printStackTrace();
+                    Toast.makeText(MainActivity.this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
             });
         }
     }

@@ -12,8 +12,10 @@ import {
   ArrowRight,
   Send,
   Wand2,
+  FileDown,
 } from 'lucide-react';
 import { TranscriptionRecord, WritingTone } from '../types';
+import { exportRecordsAsPDF } from '../services/exportService';
 
 interface ResultEditorProps {
   currentRecord: TranscriptionRecord | null;
@@ -48,6 +50,7 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
   const [showOriginal, setShowOriginal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [selectedTone, setSelectedTone] = useState<WritingTone>(
     currentRecord?.tone || 'professional'
   );
@@ -66,6 +69,22 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
     onSaveRecord();
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await exportRecordsAsPDF([currentRecord], {
+        reportTitle: currentRecord.title || 'Nexus Speak Output',
+        openShareOnAndroid: false,
+      });
+    } catch (err) {
+      console.error('Result PDF export failed:', err);
+      alert('Could not create PDF. Please try again.');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const handleToneChange = (tone: WritingTone) => {
@@ -203,6 +222,26 @@ export const ResultEditor: React.FC<ResultEditorProps> = ({
             >
               <Share2 size={13} />
               <span>Share</span>
+            </button>
+
+            <button
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 11px',
+                borderRadius: 'var(--radius-full)',
+                background: 'var(--bg-muted)',
+                color: 'var(--text-secondary)',
+                fontSize: '12px',
+                fontWeight: 600,
+              }}
+              title="Export this note as PDF"
+            >
+              <FileDown size={13} />
+              <span>{isExportingPdf ? 'PDF...' : 'PDF'}</span>
             </button>
           </div>
 

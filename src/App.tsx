@@ -680,6 +680,7 @@ export const App: React.FC = () => {
             isOpen={!!shareText}
             onClose={() => setShareText(null)}
             textToShare={shareText}
+            record={currentRecord}
           />
         )}
           </>

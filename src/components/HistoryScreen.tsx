@@ -13,8 +13,14 @@ import {
   Filter,
   FileText,
   FileJson,
+  FileDown,
 } from 'lucide-react';
 import { TranscriptionRecord } from '../types';
+import {
+  exportRecordsAsJSON,
+  exportRecordsAsTXT,
+  exportRecordsAsPDF,
+} from '../services/exportService';
 
 interface HistoryScreenProps {
   records: TranscriptionRecord[];
@@ -38,6 +44,7 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<string>('all');
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const filteredRecords = records.filter((r) => {
     const matchesSearch =
@@ -53,35 +60,31 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
     return true;
   });
 
-  const exportAsJSON = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(records, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `nexus_speak_history_${Date.now()}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+  const handleExportJSON = () => {
+    exportRecordsAsJSON(records);
     setShowExportMenu(false);
   };
 
-  const exportAsTXT = () => {
-    const content = records
-      .map(
-        (r, i) =>
-          `[#${i + 1}] ${r.title} (${new Date(r.createdAt).toLocaleString()})\nMode: ${r.mode} | Language: ${
-            r.sourceLanguage
-          }${r.targetLanguage ? ` -> ${r.targetLanguage}` : ''}\n---\n${r.output || r.transcript}\n\n`
-      )
-      .join('========================================\n\n');
-
-    const dataStr = 'data:text/plain;charset=utf-8,' + encodeURIComponent(content);
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `nexus_speak_transcripts_${Date.now()}.txt`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+  const handleExportTXT = () => {
+    exportRecordsAsTXT(records);
     setShowExportMenu(false);
+  };
+
+  const handleExportPDF = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await exportRecordsAsPDF(records, {
+        reportTitle: 'Nexus Speak — Saved Transcripts',
+        openShareOnAndroid: false,
+      });
+    } catch (err) {
+      console.error('PDF export failed:', err);
+      alert('Could not generate PDF. Please try again.');
+    } finally {
+      setIsExportingPdf(false);
+      setShowExportMenu(false);
+    }
   };
 
   return (
@@ -149,12 +152,30 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
                 borderRadius: 'var(--radius-md)',
                 boxShadow: 'var(--shadow-md)',
                 zIndex: 60,
-                width: '140px',
+                width: '156px',
                 overflow: 'hidden',
               }}
             >
               <button
-                onClick={exportAsJSON}
+                onClick={handleExportPDF}
+                disabled={isExportingPdf}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: 'var(--accent-primary)',
+                  textAlign: 'left',
+                }}
+              >
+                <FileDown size={14} />
+                <span>{isExportingPdf ? 'Creating PDF...' : 'Export PDF'}</span>
+              </button>
+              <button
+                onClick={handleExportJSON}
                 style={{
                   width: '100%',
                   padding: '8px 12px',
@@ -164,13 +185,14 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({
                   fontSize: '12px',
                   color: 'var(--text-secondary)',
                   textAlign: 'left',
+                  borderTop: '1px solid var(--border-subtle)',
                 }}
               >
                 <FileJson size={14} />
                 <span>Export JSON</span>
               </button>
               <button
-                onClick={exportAsTXT}
+                onClick={handleExportTXT}
                 style={{
                   width: '100%',
                   padding: '8px 12px',

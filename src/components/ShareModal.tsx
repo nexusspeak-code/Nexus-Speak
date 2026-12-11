@@ -1,16 +1,42 @@
 import React, { useState } from 'react';
-import { Share2, Copy, Check, X, MessageSquare, Mail, Send } from 'lucide-react';
+import { Share2, Copy, Check, X, MessageSquare, Mail, FileDown } from 'lucide-react';
+import { TranscriptionRecord } from '../types';
+import { exportRecordsAsPDF, exportTextAsPDF } from '../services/exportService';
 
 interface ShareModalProps {
   isOpen: boolean;
   onClose: () => void;
   textToShare: string;
+  record?: TranscriptionRecord | null;
 }
 
-export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToShare }) => {
+export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToShare, record }) => {
   const [copied, setCopied] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   if (!isOpen) return null;
+
+  const handleExportPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      if (record) {
+        await exportRecordsAsPDF([
+          { ...record, output: textToShare || record.output },
+        ], {
+          reportTitle: record.title || 'Nexus Speak Output',
+          openShareOnAndroid: true,
+        });
+      } else {
+        await exportTextAsPDF(textToShare, 'Nexus Speak Output', true);
+      }
+    } catch (err) {
+      console.error('Share modal PDF export error:', err);
+      alert('Could not create PDF. Please try again.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   const handleCopy = () => {
     navigator.clipboard.writeText(textToShare);
@@ -116,7 +142,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
         </div>
 
         {/* Share Destination Buttons */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '16px' }}>
           <button
             onClick={shareViaWhatsApp}
             style={{
@@ -124,7 +150,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
               flexDirection: 'column',
               alignItems: 'center',
               gap: '6px',
-              padding: '12px 8px',
+              padding: '12px 6px',
               borderRadius: 'var(--radius-md)',
               background: 'rgba(37, 211, 102, 0.1)',
               border: '1px solid rgba(37, 211, 102, 0.25)',
@@ -142,7 +168,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
               flexDirection: 'column',
               alignItems: 'center',
               gap: '6px',
-              padding: '12px 8px',
+              padding: '12px 6px',
               borderRadius: 'var(--radius-md)',
               background: 'rgba(99, 102, 241, 0.1)',
               border: '1px solid rgba(99, 102, 241, 0.25)',
@@ -154,13 +180,32 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
           </button>
 
           <button
+            onClick={handleExportPdf}
+            disabled={isExportingPdf}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '12px 6px',
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(236, 72, 153, 0.1)',
+              border: '1px solid rgba(236, 72, 153, 0.25)',
+              color: '#ec4899',
+            }}
+          >
+            <FileDown size={20} />
+            <span style={{ fontSize: '11px', fontWeight: 600 }}>{isExportingPdf ? 'Saving...' : 'PDF'}</span>
+          </button>
+
+          <button
             onClick={handleNativeShare}
             style={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               gap: '6px',
-              padding: '12px 8px',
+              padding: '12px 6px',
               borderRadius: 'var(--radius-md)',
               background: 'var(--bg-muted)',
               border: '1px solid var(--border-subtle)',
@@ -168,7 +213,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
             }}
           >
             <Share2 size={20} />
-            <span style={{ fontSize: '11px', fontWeight: 600 }}>System Share</span>
+            <span style={{ fontSize: '11px', fontWeight: 600 }}>More</span>
           </button>
         </div>
 
