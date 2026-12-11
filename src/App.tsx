@@ -296,7 +296,7 @@ export const App: React.FC = () => {
 
     // 3. If live browser speech recognition didn't get text (or in Android WebView),
     // transcribe the recorded audio via backend
-    if (!recognizedText && audioBlob && audioBlob.size > 800) {
+    if (!recognizedText && audioBlob && audioBlob.size > 400) {
       setStepMessage('Transcribing audio from microphone...');
       const result = await speechAudioEngine.transcribeAudioWithBackend(audioBlob, sourceLang);
       if (result.transcript && result.transcript.trim()) {
@@ -340,11 +340,17 @@ export const App: React.FC = () => {
       let finalOutput = spokenText;
 
       if (currentMode === 'translate') {
-        setStepMessage(`Translating from ${sourceLang} to ${targetLang}...`);
+        setStepMessage(`Translating to ${targetLang}...`);
         finalOutput = await translateText(spokenText, sourceLang, targetLang);
       } else if (currentMode === 'rewrite') {
-        setStepMessage(`Polishing grammar and tone...`);
-        finalOutput = await rewriteTextTone(spokenText, preferences.defaultTone);
+        setStepMessage(`Rewriting & formatting in ${targetLang}...`);
+        finalOutput = await rewriteTextTone(
+          spokenText,
+          preferences.defaultTone,
+          undefined,
+          targetLang,
+          sourceLang
+        );
       }
 
       const newRecord: TranscriptionRecord = {
@@ -383,8 +389,15 @@ export const App: React.FC = () => {
     if (!currentRecord) return;
     setIsApplyingTone(true);
     try {
+      const outLang = currentRecord.targetLanguage || currentRecord.sourceLanguage;
       const baseText = currentRecord.output || currentRecord.transcript;
-      const rewritten = await rewriteTextTone(baseText, tone, customPrompt);
+      const rewritten = await rewriteTextTone(
+        baseText,
+        tone,
+        customPrompt,
+        outLang,
+        currentRecord.sourceLanguage
+      );
       const updated = {
         ...currentRecord,
         output: rewritten,

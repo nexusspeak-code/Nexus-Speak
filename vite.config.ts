@@ -110,30 +110,42 @@ function speechAndTranslationApiPlugin(): Plugin {
 
           const googleSpeechKey = 'AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw';
           const targetUrl = `https://www.google.com/speech-api/v2/recognize?client=chromium&lang=${encodeURIComponent(lang)}&key=${googleSpeechKey}`;
-          
-          const response = await fetch(targetUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'audio/l16; rate=16000',
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            },
-            body: pcmData,
-          });
 
-          const textResp = await response.text();
-          let transcript = '';
-          const lines = textResp.split('\n');
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            try {
-              const parsed = JSON.parse(line);
-              if (parsed.result && parsed.result[0] && parsed.result[0].alternative && parsed.result[0].alternative[0]) {
-                transcript = parsed.result[0].alternative[0].transcript;
-                if (parsed.result[0].final) break;
-              }
-            } catch (e) {}
+          // Split longer PCM audio into ~7.5s chunks (240000 bytes at 16kHz 16-bit mono) so long recordings never fail
+          const MAX_CHUNK = 240000;
+          const parts: string[] = [];
+          for (let offset = 0; offset < pcmData.length; offset += MAX_CHUNK) {
+            const chunk = pcmData.subarray(offset, Math.min(offset + MAX_CHUNK, pcmData.length));
+            if (chunk.length < 320) continue;
+
+            const response = await fetch(targetUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'audio/l16; rate=16000',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+              },
+              body: chunk,
+            });
+
+            const textResp = await response.text();
+            let partTranscript = '';
+            const lines = textResp.split('\n');
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              try {
+                const parsed = JSON.parse(line);
+                if (parsed.result && parsed.result[0] && parsed.result[0].alternative && parsed.result[0].alternative[0]) {
+                  partTranscript = parsed.result[0].alternative[0].transcript;
+                  if (parsed.result[0].final) break;
+                }
+              } catch (e) {}
+            }
+            if (partTranscript.trim()) {
+              parts.push(partTranscript.trim());
+            }
           }
 
+          const transcript = parts.join(' ').trim();
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ transcript, language: lang }));
         } catch (err: any) {

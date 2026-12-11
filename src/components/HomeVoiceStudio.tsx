@@ -202,7 +202,7 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
         <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
           {currentMode === 'transcribe' && `Tap mic and speak in ${currentSource.name}`}
           {currentMode === 'translate' && `Speak ${currentSource.name} → Output in ${currentTarget.name}`}
-          {currentMode === 'rewrite' && `Speak your thoughts → AI will polish & format`}
+          {currentMode === 'rewrite' && `Speak or type ${currentSource.name} → AI rewrites in ${currentTarget.name}`}
         </p>
 
         {/* Pulsing Mic Circle */}
@@ -253,7 +253,13 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
         >
           <input
             type="text"
-            placeholder={`Or type in ${currentSource.name} to translate...`}
+            placeholder={
+              currentMode === 'transcribe'
+                ? `Or type in ${currentSource.name}...`
+                : currentMode === 'rewrite'
+                ? `Type in ${currentSource.name} or ${currentTarget.name} → Rewrite in ${currentTarget.name}...`
+                : `Type in ${currentSource.name} or ${currentTarget.name} → ${currentTarget.name}...`
+            }
             value={typedText}
             onChange={(e) => setTypedText(e.target.value)}
             style={{
@@ -280,7 +286,7 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
               cursor: typedText.trim() ? 'pointer' : 'not-allowed',
             }}
           >
-            <span>{currentMode === 'translate' ? 'Translate' : 'Process'}</span>
+            <span>{currentMode === 'translate' ? 'Translate' : currentMode === 'rewrite' ? 'Rewrite' : 'Process'}</span>
           </button>
         </form>
       </div>

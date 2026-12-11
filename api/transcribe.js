@@ -54,30 +54,42 @@ export default async function handler(req, res) {
     }
 
     const targetUrl = `https://www.google.com/speech-api/v2/recognize?client=chromium&lang=${encodeURIComponent(lang)}&key=${googleSpeechKey}`;
-    const response = await fetch(targetUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'audio/l16; rate=16000',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      },
-      body: pcmData,
-    });
+    const MAX_CHUNK = 240000;
+    const parts = [];
 
-    const textResp = await response.text();
-    let transcript = '';
-    const lines = textResp.split('\n');
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const parsed = JSON.parse(line);
-        if (parsed.result && parsed.result[0] && parsed.result[0].alternative && parsed.result[0].alternative[0]) {
-          transcript = parsed.result[0].alternative[0].transcript;
-          if (parsed.result[0].final) break;
-        }
-      } catch (e) {}
+    for (let offset = 0; offset < pcmData.length; offset += MAX_CHUNK) {
+      const chunk = pcmData.subarray(offset, Math.min(offset + MAX_CHUNK, pcmData.length));
+      if (chunk.length < 320) continue;
+
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'audio/l16; rate=16000',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        },
+        body: chunk,
+      });
+
+      const textResp = await response.text();
+      let partTranscript = '';
+      const lines = textResp.split('\n');
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed.result && parsed.result[0] && parsed.result[0].alternative && parsed.result[0].alternative[0]) {
+            partTranscript = parsed.result[0].alternative[0].transcript;
+            if (parsed.result[0].final) break;
+          }
+        } catch (e) {}
+      }
+      if (partTranscript.trim()) {
+        parts.push(partTranscript.trim());
+      }
     }
 
-    return res.status(200).json({ transcript: transcript.trim(), language: lang });
+    const transcript = parts.join(' ').trim();
+    return res.status(200).json({ transcript, language: lang });
   } catch (err) {
     return res.status(500).json({ error: err.message, transcript: '' });
   }

@@ -106,6 +106,48 @@ export function normalizeSpeechForTranslation(text: string, sourceLang: string):
 
 const translationCache = new Map<string, string>();
 
+export function detectTextScript(text: string): 'ta' | 'hi' | 'te' | 'ml' | 'en' {
+  if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
+  if (/[\u0C00-\u0C7F]/.test(text)) return 'te';
+  if (/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+  return 'en';
+}
+
+function stripToneWrapper(text: string): string {
+  let s = text.trim();
+  // English wrappers
+  s = s.replace(/^Dear Team,\s+Regarding our update:\s*/i, '');
+  s = s.replace(/\s+Please review at your earliest convenience and let me know if any further details are required\.\s+Best regards,$/i, '');
+  s = s.replace(/^Hey there!\s*😊\s*Just wanted to share:\s*/i, '');
+  s = s.replace(/\s*Hope this sounds good, let me know!\s*✨$/i, '');
+  s = s.replace(/^Action Item:\s*/i, '');
+  s = s.replace(/^To Whom It May Concern,\s+Kindly note the following matter:\s*/i, '');
+  s = s.replace(/\s+Your prompt attention and acknowledgment would be greatly appreciated\.\s+Sincerely,$/i, '');
+  // Tamil wrappers
+  s = s.replace(/^மதிப்பிற்குரிய குழுவினரே,\s+நமது புதுப்பிப்பு குறித்து:\s*/i, '');
+  s = s.replace(/\s+இதைப் பரிசீலித்து உங்கள் கருத்துக்களை விரைவில் பகிருமாறு கேட்டுக்கொள்கிறேன்\.\s+நன்றியுடன்,$/i, '');
+  s = s.replace(/^வணக்கம் நண்பா!\s*😊\s*ஒரு சிறிய தகவல்:\s*/i, '');
+  s = s.replace(/\s*பார்த்துவிட்டு எப்படி இருக்குனு சொல்லுங்க!\s*✨$/i, '');
+  s = s.replace(/^செயல் குறிப்பு:\s*/i, '');
+  s = s.replace(/^மதிப்பிற்குரியவர்களே,\s+தயவுசெய்து பின்வரும் தகவலைக் கவனத்தில் கொள்ளவும்:\s*/i, '');
+  s = s.replace(/\s+தங்களின் உடனடி நடவடிக்கைக்கும் ஒத்துழைப்புக்கும் நன்றி\.\s+இங்ஙனம்,$/i, '');
+  s = s.replace(/^\[Tone:[^\]]+\]\s*/i, '');
+  return s.trim();
+}
+
+function formatSentenceClean(text: string, lang: string): string {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  if (lang === 'en') {
+    const cap = cleaned
+      .replace(/^[a-z]/, (c) => c.toUpperCase())
+      .replace(/([.?!])\s*([a-z])/g, (_, p, c) => `${p} ${c.toUpperCase()}`);
+    return /[.!?]$/.test(cap) ? cap : `${cap}.`;
+  }
+  return /[.!?।]$/.test(cleaned) ? cleaned : `${cleaned}.`;
+}
+
 async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 2800): Promise<Response> {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
@@ -124,12 +166,25 @@ export async function translateText(
   let clean = text?.trim();
   if (!clean) return '';
 
-  const sl = sourceLang.split('-')[0].toLowerCase();
-  const tl = targetLang.split('-')[0].toLowerCase();
+  const configuredSl = (sourceLang || 'auto').split('-')[0].toLowerCase();
+  const tl = (targetLang || 'en').split('-')[0].toLowerCase();
+  const detectedScript = detectTextScript(clean);
 
-  if (sl === tl) return clean;
+  // Determine actual input language so typing Tamil OR English always outputs in targetLang
+  let sl = configuredSl;
+  if (detectedScript !== 'en') {
+    if (detectedScript === tl) {
+      return normalizeSpeechForTranslation(clean, tl);
+    }
+    sl = detectedScript;
+  } else {
+    if (tl === 'en' && configuredSl === 'en') {
+      return clean;
+    }
+    sl = configuredSl === tl ? 'en' : configuredSl === 'auto' ? 'en' : configuredSl;
+  }
 
-  clean = normalizeSpeechForTranslation(clean, sourceLang);
+  clean = normalizeSpeechForTranslation(clean, sl);
   const cacheKey = `${sl}|${tl}|${clean}`;
   const cached = translationCache.get(cacheKey);
   if (cached) return cached;
@@ -137,7 +192,7 @@ export async function translateText(
   // Race fastest translation engines in parallel for minimum latency
   const fetchGtx = async (): Promise<string> => {
     const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(clean)}`;
-    const res = await fetchWithTimeout(gtxUrl, {}, 2600);
+    const res = await fetchWithTimeout(gtxUrl, {}, 2800);
     if (!res.ok) throw new Error('GTX failed');
     const data = await res.json();
     if (Array.isArray(data) && Array.isArray(data[0])) {
@@ -152,7 +207,7 @@ export async function translateText(
 
   const fetchChromeEx = async (): Promise<string> => {
     const gUrl = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${sl}&tl=${tl}&q=${encodeURIComponent(clean)}`;
-    const gRes = await fetchWithTimeout(gUrl, {}, 2600);
+    const gRes = await fetchWithTimeout(gUrl, {}, 2800);
     if (!gRes.ok) throw new Error('ChromeEx failed');
     const gData = await gRes.json();
     if (Array.isArray(gData) && gData[0]) {
@@ -179,7 +234,7 @@ export async function translateText(
 
   if (!isAndroidLocal) {
     try {
-      const res = await fetchWithTimeout(`/api/translate?sl=${sl}&tl=${tl}&q=${encodeURIComponent(clean)}`, {}, 2500);
+      const res = await fetchWithTimeout(`/api/translate?sl=${sl}&tl=${tl}&q=${encodeURIComponent(clean)}`, {}, 2600);
       if (res.ok) {
         const data = await res.json();
         if (data.translatedText && data.translatedText.trim()) {
@@ -195,7 +250,8 @@ export async function translateText(
 
   // Backup 2: MyMemory Universal Translation API
   try {
-    const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${sl}|${tl}`;
+    const mmSl = sl === 'auto' ? 'en' : sl;
+    const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${mmSl}|${tl}`;
     const mmRes = await fetchWithTimeout(mmUrl, {}, 3000);
     if (mmRes.ok) {
       const mmData = await mmRes.json();
@@ -217,12 +273,20 @@ export async function translateText(
 export async function rewriteTextTone(
   text: string,
   tone: WritingTone,
-  customInstruction?: string
+  customInstruction?: string,
+  targetLang?: string,
+  sourceLang?: string
 ): Promise<string> {
-  const clean = text.trim();
-  if (!clean) return '';
+  const rawClean = stripToneWrapper(text);
+  if (!rawClean) return '';
 
-  // Only probe local Go backend when running on localhost dev environment to avoid mobile latency
+  const tl = (targetLang || sourceLang || detectTextScript(rawClean)).split('-')[0].toLowerCase();
+
+  // Ensure core content is translated into the desired output language (even if user typed in English or Tamil)
+  const coreInTarget = await translateText(rawClean, sourceLang || 'auto', tl);
+  const clean = formatSentenceClean(coreInTarget, tl);
+
+  // Only probe local Go backend when running on localhost:8080 dev environment
   const isLocalHost =
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -237,10 +301,11 @@ export async function rewriteTextTone(
           body: JSON.stringify({
             text: clean,
             tone: tone,
+            target_lang: tl,
             custom_instruction: customInstruction || '',
           }),
         },
-        400
+        350
       );
       if (res.ok) {
         const data = await res.json();
@@ -248,37 +313,70 @@ export async function rewriteTextTone(
           return data.rewritten_text.trim();
         }
       }
-    } catch (err) {
-      // Fall through immediately to client formatter
+    } catch {
+      // Fall through immediately to native client formatter
     }
   }
 
-  // Fallback local formatter
+  // Native Tamil tone formatting
+  if (tl === 'ta') {
+    const body = clean.replace(/^(Hello|Hey|Hi|Dear|வணக்கம்|ஹலோ)[^,]*,?\s*/i, '');
+    switch (tone) {
+      case 'grammar':
+        return clean;
+      case 'professional':
+        return `மதிப்பிற்குரிய குழுவினரே,\n\nநமது புதுப்பிப்பு குறித்து: ${clean}\n\nஇதைப் பரிசீலித்து உங்கள் கருத்துக்களை விரைவில் பகிருமாறு கேட்டுக்கொள்கிறேன்.\n\nநன்றியுடன்,`;
+      case 'friendly':
+        return `வணக்கம் நண்பா! 😊 ஒரு சிறிய தகவல்: ${clean} பார்த்துவிட்டு எப்படி இருக்குனு சொல்லுங்க! ✨`;
+      case 'concise':
+        return `செயல் குறிப்பு: ${body}`;
+      case 'formal':
+        return `மதிப்பிற்குரியவர்களே,\n\nதயவுசெய்து பின்வரும் தகவலைக் கவனத்தில் கொள்ளவும்: ${clean}\n\nதங்களின் உடனடி நடவடிக்கைக்கும் ஒத்துழைப்புக்கும் நன்றி.\n\nஇங்ஙனம்,`;
+      case 'custom': {
+        const instr = customInstruction
+          ? await translateText(customInstruction, 'auto', 'ta')
+          : 'சிறப்பு நடை';
+        return `[${instr}]\n${clean}`;
+      }
+      default:
+        return clean;
+    }
+  }
+
+  // Format English structure first
+  let englishFormatted = clean;
   switch (tone) {
     case 'grammar':
-      return clean
-        .replace(/\s+/g, ' ')
-        .replace(/^[a-z]/, (c) => c.toUpperCase())
-        .replace(/([.?!])\s*([a-z])/g, (_, p, c) => `${p} ${c.toUpperCase()}`)
-        .concat(clean.endsWith('.') || clean.endsWith('!') || clean.endsWith('?') ? '' : '.');
-
+      englishFormatted = clean;
+      break;
     case 'professional':
-      return `Dear Team,\n\nRegarding our update: ${clean}\n\nPlease review at your earliest convenience and let me know if any further details are required.\n\nBest regards,`;
-
+      englishFormatted = `Dear Team,\n\nRegarding our update: ${clean}\n\nPlease review at your earliest convenience and let me know if any further details are required.\n\nBest regards,`;
+      break;
     case 'friendly':
-      return `Hey there! 😊 Just wanted to share: ${clean} Hope this sounds good, let me know! ✨`;
-
+      englishFormatted = `Hey there! 😊 Just wanted to share: ${clean} Hope this sounds good, let me know! ✨`;
+      break;
     case 'concise':
-      return `Action Item: ${clean.replace(/^(Hello|Hey|Hi|Dear|வணக்கம்|नमस्ते|నమస్కారం|നമസ്കാരം)[^,]*,?\s*/i, '')}`;
-
+      englishFormatted = `Action Item: ${clean.replace(/^(Hello|Hey|Hi|Dear|வணக்கம்|नमस्ते|నమస్కారం|നമസ്കാരം)[^,]*,?\s*/i, '')}`;
+      break;
     case 'formal':
-      return `To Whom It May Concern,\n\nKindly note the following matter: ${clean}\n\nYour prompt attention and acknowledgment would be greatly appreciated.\n\nSincerely,`;
-
-    case 'custom':
+      englishFormatted = `To Whom It May Concern,\n\nKindly note the following matter: ${clean}\n\nYour prompt attention and acknowledgment would be greatly appreciated.\n\nSincerely,`;
+      break;
+    case 'custom': {
       const instr = customInstruction || 'Refined tone';
-      return `[Tone: ${instr}]\n${clean}`;
-
+      englishFormatted = `[Tone: ${instr}]\n${clean}`;
+      break;
+    }
     default:
-      return clean;
+      englishFormatted = clean;
   }
+
+  if (tl === 'en') {
+    return englishFormatted;
+  }
+
+  // For Hindi / Telugu / Malayalam output in Rewrite mode, translate tone wrapper cleanly into target language
+  if (tone === 'grammar' || tone === 'custom') {
+    return englishFormatted;
+  }
+  return await translateText(englishFormatted, 'en', tl);
 }

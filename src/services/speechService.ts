@@ -32,9 +32,11 @@ export class SpeechAudioEngine {
   public livePreviewText = '';
 
   private nativeAccumulatedText = '';
+  private webAccumulatedText = '';
   private nativeHasFinalForCurrent = false;
   private isStoppingNative = false;
   private nativeResultResolver: (() => void) | null = null;
+  private webResultResolver: (() => void) | null = null;
   private activeSpeechCallback: ((text: string, isFinal: boolean) => void) | null = null;
   private activeLangCode = 'ta-IN';
 
@@ -59,9 +61,11 @@ export class SpeechAudioEngine {
       this.audioChunks = [];
       this.livePreviewText = '';
       this.nativeAccumulatedText = '';
+      this.webAccumulatedText = '';
       this.nativeHasFinalForCurrent = false;
       this.isStoppingNative = false;
       this.nativeResultResolver = null;
+      this.webResultResolver = null;
       this.activeSpeechCallback = onSpeechResult;
       this.activeLangCode = langCode;
 
@@ -146,7 +150,18 @@ export class SpeechAudioEngine {
 
       // 2. Web / PWA / Desktop WebRTC & SpeechRecognition fallback
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Microphone requires HTTPS (Secure Context) or microphone permission in your app settings.');
+        throw new Error('Microphone requires HTTPS or localhost permission. Allow microphone access in your browser.');
+      }
+
+      // Initialize AudioContext synchronously inside user click gesture before awaiting getUserMedia
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      this.audioContext = new AudioCtx();
+      if (this.audioContext.state === 'suspended') {
+        try {
+          await this.audioContext.resume();
+        } catch (resumeErr) {
+          console.warn('AudioContext resume warning:', resumeErr);
+        }
       }
 
       try {
@@ -162,16 +177,10 @@ export class SpeechAudioEngine {
         this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       }
 
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      this.audioContext = new AudioCtx();
-
-      // Ensure AudioContext is running (crucial for modern Chrome / Safari autoplay policy)
       if (this.audioContext.state === 'suspended') {
         try {
           await this.audioContext.resume();
-        } catch (resumeErr) {
-          console.warn('AudioContext resume warning:', resumeErr);
-        }
+        } catch {}
       }
 
       const source = this.audioContext.createMediaStreamSource(this.mediaStream);
@@ -216,6 +225,8 @@ export class SpeechAudioEngine {
       updateMeter();
 
       // Setup live SpeechRecognition for Chrome, Edge, Safari, Android Chrome & PWA
+      // NOTE: Do NOT abort audio recording if SpeechRecognition hits 'network' (common on Edge/Brave) —
+      // WAV audio chunks still capture voice and /api/transcribe handles transcription reliably.
       const SpeechRec = window.SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (SpeechRec) {
         try {
@@ -225,36 +236,49 @@ export class SpeechAudioEngine {
           this.recognition.maxAlternatives = 1;
           this.recognition.lang = langCode;
 
+          let speechFatal = false;
+
           this.recognition.onresult = (event: any) => {
             let interimTranscript = '';
-            let finalTranscript = '';
+            let segmentFinal = '';
             for (let i = 0; i < event.results.length; ++i) {
               const res = event.results[i];
               if (res.isFinal) {
-                finalTranscript += res[0].transcript + ' ';
+                segmentFinal += res[0].transcript + ' ';
               } else {
                 interimTranscript += res[0].transcript;
               }
             }
-            const fullText = (finalTranscript + interimTranscript).trim();
-            if (fullText) {
-              this.livePreviewText = fullText;
-              onSpeechResult(this.livePreviewText, Boolean(finalTranscript));
+            const combined = [this.webAccumulatedText, segmentFinal.trim(), interimTranscript.trim()]
+              .filter(Boolean)
+              .join(' ')
+              .trim();
+            if (combined) {
+              this.livePreviewText = combined;
+              onSpeechResult(this.livePreviewText, Boolean(segmentFinal.trim()));
             }
           };
 
           this.recognition.onerror = (event: any) => {
-            console.warn('SpeechRecognition error:', event.error);
-            if (event.error === 'not-allowed') {
-              onError('Microphone permission blocked. Please allow microphone in your browser or device settings.');
-            } else if (event.error === 'network') {
-              onError('Voice recognition network error. Please check your internet connection.');
+            console.warn('SpeechRecognition error (keeping audio recorder active):', event.error);
+            if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'network' || event.error === 'language-not-supported') {
+              speechFatal = true;
             }
           };
 
           this.recognition.onend = () => {
-            // Auto-restart if user is still actively recording
-            if (this.isRecording && !this.isPaused && this.recognition) {
+            // Preserve current preview text across Chrome segment restarts
+            if (this.livePreviewText.trim()) {
+              this.webAccumulatedText = this.livePreviewText.trim();
+            }
+            if (this.webResultResolver) {
+              const resolve = this.webResultResolver;
+              this.webResultResolver = null;
+              resolve();
+              return;
+            }
+            // Auto-restart if user is still actively recording and recognizer didn't hit a fatal browser error
+            if (this.isRecording && !this.isPaused && !speechFatal && this.recognition) {
               try {
                 this.recognition.start();
               } catch (e) {}
@@ -263,7 +287,7 @@ export class SpeechAudioEngine {
 
           this.recognition.start();
         } catch (e) {
-          console.warn('SpeechRecognition initialization error:', e);
+          console.warn('SpeechRecognition initialization error (falling back to WAV recorder):', e);
         }
       }
 
@@ -302,41 +326,62 @@ export class SpeechAudioEngine {
     }
   }
 
-  async finalizeNativeSpeechIfNeeded(maxWaitMs = 280): Promise<void> {
+  async finalizeNativeSpeechIfNeeded(maxWaitMs = 320): Promise<void> {
     const androidBridge = (window as any).AndroidSpeechBridge;
-    if (!androidBridge || typeof androidBridge.stopListening !== 'function') {
-      return;
-    }
+    if (androidBridge && typeof androidBridge.stopListening === 'function') {
+      this.isStoppingNative = true;
 
-    this.isStoppingNative = true;
-
-    // If we already have the final text (or nothing more pending), finish immediately with zero delay
-    if (this.nativeHasFinalForCurrent && this.livePreviewText.trim()) {
-      try {
-        androidBridge.stopListening();
-      } catch (e) {}
-      return;
-    }
-
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        this.nativeResultResolver = null;
-        resolve();
-      }, maxWaitMs);
-
-      this.nativeResultResolver = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-
-      try {
-        androidBridge.stopListening();
-      } catch (e) {
-        clearTimeout(timer);
-        this.nativeResultResolver = null;
-        resolve();
+      if (this.nativeHasFinalForCurrent && this.livePreviewText.trim()) {
+        try {
+          androidBridge.stopListening();
+        } catch (e) {}
+        return;
       }
-    });
+
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          this.nativeResultResolver = null;
+          resolve();
+        }, maxWaitMs);
+
+        this.nativeResultResolver = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+
+        try {
+          androidBridge.stopListening();
+        } catch (e) {
+          clearTimeout(timer);
+          this.nativeResultResolver = null;
+          resolve();
+        }
+      });
+      return;
+    }
+
+    // Web SpeechRecognition finalization wait so last spoken words flush before reading livePreviewText
+    if (this.recognition) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          this.webResultResolver = null;
+          resolve();
+        }, maxWaitMs);
+
+        this.webResultResolver = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+
+        try {
+          this.recognition.stop();
+        } catch (e) {
+          clearTimeout(timer);
+          this.webResultResolver = null;
+          resolve();
+        }
+      });
+    }
   }
 
   // Stops recording and returns recorded 16kHz mono WAV Blob
@@ -394,7 +439,7 @@ export class SpeechAudioEngine {
         }
 
         const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 3500);
+        const tid = setTimeout(() => controller.abort(), 6500);
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'audio/wav' },
@@ -570,8 +615,16 @@ function downsampleBuffer(buffer: Float32Array, inputRate: number, outputRate: n
   return result;
 }
 
-// 16-bit Mono PCM WAV Encoder
+// 16-bit Mono PCM WAV Encoder with automatic soft-mic gain normalization
 function encodeWAV(samples: Float32Array, sampleRate: number): Blob {
+  // Boost quiet laptop microphones smoothly without clipping
+  let maxAmp = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const abs = Math.abs(samples[i]);
+    if (abs > maxAmp) maxAmp = abs;
+  }
+  const gain = maxAmp > 0.002 && maxAmp < 0.35 ? Math.min(8, 0.65 / maxAmp) : 1;
+
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
 
@@ -597,7 +650,7 @@ function encodeWAV(samples: Float32Array, sampleRate: number): Blob {
 
   let offset = 44;
   for (let i = 0; i < samples.length; i++, offset += 2) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
+    const s = Math.max(-1, Math.min(1, samples[i] * gain));
     view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
   }
 
