@@ -178,6 +178,7 @@
         android:layout_marginBottom="8dp">
 
         <TextView
+            android:id="@+id/tv_original_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="ORIGINAL SPEECH (தமிழ்)"
@@ -213,6 +214,7 @@
             android:gravity="center_vertical">
 
             <TextView
+                android:id="@+id/tv_translated_label"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"

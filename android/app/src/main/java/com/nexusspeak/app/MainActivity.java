@@ -23,6 +23,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.InputStream;
@@ -70,8 +71,8 @@ public class MainActivity extends AppCompatActivity {
             ws.setAllowFileAccessFromFileURLs(true);
             ws.setAllowUniversalAccessFromFileURLs(true);
             ws.setMediaPlaybackRequiresUserGesture(false);
-            ws.setUseWideViewPort(true);
-            ws.setLoadWithOverviewMode(true);
+            ws.setUseWideViewPort(false);
+            ws.setLoadWithOverviewMode(false);
             ws.setCacheMode(WebSettings.LOAD_DEFAULT);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -168,6 +169,25 @@ public class MainActivity extends AppCompatActivity {
                 if (!loggedIn && isServiceRunning) {
                     stopFloatingService();
                 }
+            });
+        }
+
+        @android.webkit.JavascriptInterface
+        public void setTheme(final boolean isLight) {
+            runOnUiThread(() -> {
+                int barColor = isLight ? 0xFFFFFFFF : 0xFF080B11;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    getWindow().setStatusBarColor(barColor);
+                    getWindow().setNavigationBarColor(barColor);
+                }
+                View root = findViewById(R.id.root_container);
+                if (root != null) {
+                    root.setBackgroundColor(barColor);
+                }
+                WindowInsetsControllerCompat insetsController =
+                        new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+                insetsController.setAppearanceLightStatusBars(isLight);
+                insetsController.setAppearanceLightNavigationBars(isLight);
             });
         }
     }

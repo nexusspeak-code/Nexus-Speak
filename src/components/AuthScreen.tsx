@@ -254,12 +254,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       <div
         className="screen-scroll-container"
         style={{
-          padding: '22px 20px 24px',
-          gap: '18px',
-          justifyContent: 'space-between',
+          padding: '20px 18px 24px',
+          gap: '16px',
+          justifyContent: 'center',
         }}
       >
-        <div>
+        <div style={{ width: '100%', maxWidth: '420px', margin: '0 auto' }}>
           {/* Hero Heading */}
           <div style={{ textAlign: 'center', marginBottom: '18px' }}>
             <div
@@ -625,7 +625,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             gap: '6px',
             fontSize: '11px',
             color: 'var(--text-muted)',
-            paddingTop: '4px',
+            paddingTop: '6px',
           }}
         >
           <ShieldCheck size={14} style={{ color: 'var(--accent-emerald)' }} />

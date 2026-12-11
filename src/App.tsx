@@ -88,11 +88,12 @@ export const App: React.FC = () => {
   const [stepMessage, setStepMessage] = useState('');
   const [isApplyingTone, setIsApplyingTone] = useState(false);
 
-  // Sync theme to root DOM
+  // Sync theme to root DOM and Android native status/nav bars
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', preferences.theme);
     try {
       localStorage.setItem('nexus_speak_theme_v1', preferences.theme);
+      (window as any).AndroidAuthBridge?.setTheme?.(preferences.theme === 'light');
     } catch {}
   }, [preferences.theme]);
 

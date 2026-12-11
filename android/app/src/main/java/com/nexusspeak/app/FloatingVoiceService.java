@@ -67,12 +67,15 @@ public class FloatingVoiceService extends Service {
     private TextView tvTranslated;
     private TextView tvSourceLabel;
     private TextView tvTargetLabel;
+    private TextView tvOriginalLabel;
+    private TextView tvTranslatedLabel;
     private FrameLayout btnMic;
     private ImageView imgMicIcon;
     private View[] waveBars;
 
     private String rawTranslatedText = "";
     private String currentTone = "natural";
+    private boolean preferDirectMic = false;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -85,7 +88,12 @@ public class FloatingVoiceService extends Service {
         createNotificationChannel();
         try {
             if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(NOTIFICATION_ID, createNotification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                int fgsType = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+                if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    fgsType |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                }
+                startForeground(NOTIFICATION_ID, createNotification(), fgsType);
             } else {
                 startForeground(NOTIFICATION_ID, createNotification());
             }
@@ -207,8 +215,11 @@ public class FloatingVoiceService extends Service {
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
 
+        int maxWidgetPx = (int) (360 * getResources().getDisplayMetrics().density);
+        int widgetWidth = screenWidth > 0 ? Math.min((int) (screenWidth * 0.92f), maxWidgetPx) : maxWidgetPx;
+
         widgetParams = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                widgetWidth,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutFlag,
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -223,6 +234,8 @@ public class FloatingVoiceService extends Service {
         tvTranslated = widgetView.findViewById(R.id.tv_translated_text);
         tvSourceLabel = widgetView.findViewById(R.id.tv_source_lang_label);
         tvTargetLabel = widgetView.findViewById(R.id.tv_target_lang_label);
+        tvOriginalLabel = widgetView.findViewById(R.id.tv_original_label);
+        tvTranslatedLabel = widgetView.findViewById(R.id.tv_translated_label);
         btnMic = widgetView.findViewById(R.id.btn_floating_mic);
         imgMicIcon = widgetView.findViewById(R.id.img_widget_mic_icon);
 
@@ -309,18 +322,28 @@ public class FloatingVoiceService extends Service {
         if (currentLangIndex == 0) {
             tvSourceLabel.setText("🇮🇳 தமிழ் (Tamil)");
             tvTargetLabel.setText("🇬🇧 English");
+            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (தமிழ்)");
+            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
         } else if (currentLangIndex == 1) {
             tvSourceLabel.setText("🇬🇧 English");
             tvTargetLabel.setText("🇮🇳 தமிழ் (Tamil)");
+            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (ENGLISH)");
+            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (தமிழ்)");
         } else if (currentLangIndex == 2) {
             tvSourceLabel.setText("🇮🇳 हिंदी (Hindi)");
             tvTargetLabel.setText("🇬🇧 English");
+            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (हिंदी)");
+            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
         } else if (currentLangIndex == 3) {
             tvSourceLabel.setText("🇮🇳 తెలుగు (Telugu)");
             tvTargetLabel.setText("🇬🇧 English");
+            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (తెలుగు)");
+            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
         } else {
             tvSourceLabel.setText("🇮🇳 മലയാളം (Malayalam)");
             tvTargetLabel.setText("🇬🇧 English");
+            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (മലയാളം)");
+            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
         }
     }
 
@@ -352,7 +375,7 @@ public class FloatingVoiceService extends Service {
     private void toggleListening() {
         if (speechHelper.isCurrentlyListening()) {
             speechHelper.stopListening();
-            tvStatus.setText("Processing speech...");
+            tvStatus.setText("⏳ Processing speech...");
             resetWaveform();
             return;
         }
@@ -360,14 +383,19 @@ public class FloatingVoiceService extends Service {
         String sourceLang = sourceCodes[currentLangIndex];
         String targetLang = targetCodes[currentLangIndex];
 
-        tvStatus.setText("Listening… Speak now!");
+        tvStatus.setText("⏳ Connecting mic...");
         tvSpoken.setText("Listening...");
         tvTranslated.setText("Waiting for speech to finish...");
 
-        speechHelper.startListening(sourceLang, new SpeechRecognitionHelper.SpeechCallback() {
+        SpeechRecognitionHelper.SpeechCallback callback = new SpeechRecognitionHelper.SpeechCallback() {
             @Override
             public void onSpeechStart() {
-                tvStatus.setText("Listening to your voice...");
+                vibratePhone(25);
+                if (speechHelper.isUsingDirectRecorder()) {
+                    tvStatus.setText("🔴 Recording! Tap Mic again when done");
+                } else {
+                    tvStatus.setText("🎙️ Mic Ready! Speak now...");
+                }
             }
 
             @Override
@@ -404,15 +432,27 @@ public class FloatingVoiceService extends Service {
 
             @Override
             public void onSpeechError(String error) {
-                tvStatus.setText(error);
                 resetWaveform();
+                // If OS SpeechRecognizer fails over WhatsApp, automatically switch to Direct Mic Mode for next tap
+                if (!preferDirectMic && error != null && (error.contains("No speech") || error.contains("Client") || error.contains("Audio"))) {
+                    preferDirectMic = true;
+                    tvStatus.setText("Switched to Direct Mic! Tap Mic to speak, tap again to stop.");
+                } else {
+                    tvStatus.setText(error);
+                }
             }
 
             @Override
             public void onRmsdBChanged(float rmsdB) {
                 animateWaveform(rmsdB);
             }
-        });
+        };
+
+        if (preferDirectMic) {
+            speechHelper.startDirectRecording(sourceLang, callback);
+        } else {
+            speechHelper.startListening(sourceLang, true, callback);
+        }
     }
 
     private void animateWaveform(float rmsdB) {
