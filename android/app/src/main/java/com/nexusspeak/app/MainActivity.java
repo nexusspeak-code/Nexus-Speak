@@ -1,9 +1,12 @@
 package com.nexusspeak.app;
 
 import android.Manifest;
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -57,6 +60,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean isServiceRunning = false;
     private PermissionRequest pendingWebPermissionRequest;
     private AndroidSpeechBridge speechBridge;
+    private BroadcastReceiver bubbleStoppedReceiver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,6 +70,21 @@ public class MainActivity extends AppCompatActivity {
         requestInitialPermissions();
         setupWebView();
         setupFloatingPill();
+        registerBubbleStoppedReceiver();
+    }
+
+    private void registerBubbleStoppedReceiver() {
+        bubbleStoppedReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                isServiceRunning = false;
+                if (tvFloatingPillText != null) {
+                    tvFloatingPillText.setText("🚀 Floating Bubble");
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(FloatingVoiceService.ACTION_BUBBLE_STOPPED);
+        ContextCompat.registerReceiver(this, bubbleStoppedReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     private void setupWebView() {
@@ -510,6 +529,11 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        try {
+            if (bubbleStoppedReceiver != null) {
+                unregisterReceiver(bubbleStoppedReceiver);
+            }
+        } catch (Throwable ignored) {}
         if (speechBridge != null) {
             speechBridge.destroy();
         }

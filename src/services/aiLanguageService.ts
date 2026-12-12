@@ -51,6 +51,22 @@ export const SAMPLE_SPEECH_DATA: SampleSpeechPrompt[] = [
     description: 'Malayalam conference timing reschedule notice',
   },
   {
+    id: 'sample-kn-1',
+    language: 'Kannada',
+    langCode: 'kn-IN',
+    title: 'ಪ್ರಾಜೆಕ್ಟ್ ಸಭೆ (Project Sync)',
+    speechText: 'ನಮಸ್ಕಾರ, ನಾಳೆ ಬೆಳಿಗ್ಗೆ 10 ಗಂಟೆಗೆ ಪ್ರಾಜೆಕ್ಟ್ ಮೀಟಿಂಗ್ ಇದೆ. ದಯವಿಟ್ಟು ಎಲ್ಲಾ ರಿಪೋರ್ಟ್ ತಯಾರು ಮಾಡಿ ಇಡಿ.',
+    description: 'Kannada morning project sync and report reminder',
+  },
+  {
+    id: 'sample-es-1',
+    language: 'Spanish',
+    langCode: 'es-ES',
+    title: 'Actualización Rápida (Client Update)',
+    speechText: 'Hola equipo, ya terminamos la propuesta para el cliente. Por favor revísenla antes de la reunión de mañana.',
+    description: 'Spanish team proposal review notice',
+  },
+  {
     id: 'sample-en-1',
     language: 'English (IN)',
     langCode: 'en-IN',
@@ -99,6 +115,58 @@ export function normalizeSpeechForTranslation(text: string, sourceLang: string):
     for (const [colloquial, formal] of replacements) {
       result = result.split(colloquial).join(formal);
     }
+    // Expand common Latin-script Tanglish terms when speaking/typing code-mixed Tamil + English
+    const tanglishPairs: [RegExp, string][] = [
+      [/\bnaalaikku\b/gi, 'tomorrow'],
+      [/\bnaan\b/gi, 'I'],
+      [/\beppo\b/gi, 'when'],
+      [/\bvarala\b/gi, 'will not come'],
+      [/\bvaruren\b/gi, 'am coming'],
+      [/\bvenum\b/gi, 'need'],
+      [/\bvendaam\b/gi, 'do not need'],
+      [/\bkonjam\b/gi, 'a little'],
+      [/\bromba thanks\b/gi, 'thank you very much'],
+      [/\bsollunga\b/gi, 'please tell'],
+      [/\banupunga\b/gi, 'please send'],
+      [/\benaku\b/gi, 'to me'],
+      [/\bmudinjiduchu\b/gi, 'is finished'],
+      [/\bpannuren\b/gi, 'will do'],
+    ];
+    for (const [pattern, eng] of tanglishPairs) {
+      result = result.replace(pattern, eng);
+    }
+    return result;
+  }
+  if (sl === 'hi') {
+    const hinglishPairs: [RegExp, string][] = [
+      [/\bkal subah\b/gi, 'tomorrow morning'],
+      [/\bbaje\b/gi, "o'clock"],
+      [/\bbhej dunga\b/gi, 'will send'],
+      [/\bthik hai\b/gi, 'okay'],
+      [/\bkar dunga\b/gi, 'will do'],
+      [/\baaj sham\b/gi, 'this evening'],
+      [/\bjaldi\b/gi, 'quickly'],
+      [/\bkya hal hai\b/gi, 'how are you'],
+    ];
+    let result = text;
+    for (const [pattern, eng] of hinglishPairs) {
+      result = result.replace(pattern, eng);
+    }
+    return result;
+  }
+  if (sl === 'kn') {
+    const kanglishPairs: [RegExp, string][] = [
+      [/\bnaale\b/gi, 'tomorrow'],
+      [/\bnaanu\b/gi, 'I'],
+      [/\bbaralla\b/gi, 'will not come'],
+      [/\bbeku\b/gi, 'need'],
+      [/\bmaadtini\b/gi, 'will do'],
+      [/\bkalsi\b/gi, 'please send'],
+    ];
+    let result = text;
+    for (const [pattern, eng] of kanglishPairs) {
+      result = result.replace(pattern, eng);
+    }
     return result;
   }
   return text;
@@ -106,11 +174,12 @@ export function normalizeSpeechForTranslation(text: string, sourceLang: string):
 
 const translationCache = new Map<string, string>();
 
-export function detectTextScript(text: string): 'ta' | 'hi' | 'te' | 'ml' | 'en' {
+export function detectTextScript(text: string): 'ta' | 'hi' | 'te' | 'ml' | 'kn' | 'en' {
   if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
   if (/[\u0900-\u097F]/.test(text)) return 'hi';
   if (/[\u0C00-\u0C7F]/.test(text)) return 'te';
   if (/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+  if (/[\u0C80-\u0CFF]/.test(text)) return 'kn';
   return 'en';
 }
 

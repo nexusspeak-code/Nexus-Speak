@@ -106,7 +106,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </span>
               </h1>
               <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '320px', margin: '0 auto' }}>
-                Convert spoken Tamil, Hindi, Telugu, Malayalam & English into polished emails, messages, and professional drafts.
+                Convert spoken Tamil, Kannada, Hindi, Telugu, Malayalam, Spanish & English into polished emails, messages, and professional drafts.
               </p>
             </div>
 
@@ -173,7 +173,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <div>
                   <h4 style={{ fontSize: '14px', marginBottom: '2px' }}>Instant Translation</h4>
                   <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Speak in Tamil, Telugu, Hindi, or Malayalam — receive clean English in seconds.
+                    Speak in Tamil, Kannada, Telugu, Hindi, Malayalam, or Spanish — receive clean English in seconds.
                   </p>
                 </div>
               </div>

@@ -74,16 +74,60 @@
         </LinearLayout>
     </RelativeLayout>
 
+    <!-- 3-Mode Bar: Transcribe | Translate | Rewrite -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:orientation="horizontal"
+        android:background="@drawable/bg_card_dark"
+        android:padding="3dp"
+        android:layout_marginBottom="8dp">
+
+        <TextView
+            android:id="@+id/fw_mode_transcribe"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:text="🎙️ Transcribe"
+            android:textColor="#94A3B8"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+
+        <TextView
+            android:id="@+id/fw_mode_translate"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_action_gradient"
+            android:text="🌐 Translate"
+            android:textColor="#FFFFFF"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+
+        <TextView
+            android:id="@+id/fw_mode_rewrite"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:text="✨ Rewrite"
+            android:textColor="#94A3B8"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+    </LinearLayout>
+
     <!-- Superflow Language Selector Capsule -->
     <LinearLayout
         android:id="@+id/layout_lang_capsule"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="36dp"
         android:orientation="horizontal"
         android:gravity="center"
         android:background="@drawable/bg_chip_lang"
         android:paddingHorizontal="10dp"
-        android:layout_marginBottom="14dp">
+        android:layout_marginBottom="10dp">
 
         <TextView
             android:id="@+id/tv_source_lang_label"
@@ -249,49 +293,79 @@
             android:layout_marginTop="6dp" />
     </LinearLayout>
 
-    <!-- Tone Pills (Superflow Feature) -->
-    <LinearLayout
+    <!-- Tone Pills (All Modes & Tones) -->
+    <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:layout_marginBottom="12dp">
+        android:scrollbars="none"
+        android:layout_marginBottom="10dp">
 
-        <TextView
-            android:id="@+id/chip_tone_natural"
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:background="@drawable/bg_chip_tone"
-            android:text="✨ Natural"
-            android:textColor="#F8FAFC"
-            android:textSize="11sp"
-            android:gravity="center"
-            android:paddingHorizontal="10dp"
-            android:layout_marginEnd="6dp" />
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/chip_tone_formal"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:background="@drawable/bg_chip_tone"
-            android:text="💼 Formal"
-            android:textColor="#94A3B8"
-            android:textSize="11sp"
-            android:gravity="center"
-            android:paddingHorizontal="10dp"
-            android:layout_marginEnd="6dp" />
+            <TextView
+                android:id="@+id/chip_tone_natural"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_action_gradient"
+                android:text="✨ Natural"
+                android:textColor="#FFFFFF"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:layout_marginEnd="6dp" />
 
-        <TextView
-            android:id="@+id/chip_tone_concise"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:background="@drawable/bg_chip_tone"
-            android:text="⚡ Concise"
-            android:textColor="#94A3B8"
-            android:textSize="11sp"
-            android:gravity="center"
-            android:paddingHorizontal="10dp" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/chip_tone_professional"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_chip_tone"
+                android:text="💼 Professional"
+                android:textColor="#94A3B8"
+                android:textSize="10.5sp"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:id="@+id/chip_tone_friendly"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_chip_tone"
+                android:text="😊 Friendly"
+                android:textColor="#94A3B8"
+                android:textSize="10.5sp"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:id="@+id/chip_tone_formal"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_chip_tone"
+                android:text="🏛️ Formal"
+                android:textColor="#94A3B8"
+                android:textSize="10.5sp"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:id="@+id/chip_tone_concise"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_chip_tone"
+                android:text="⚡ Concise"
+                android:textColor="#94A3B8"
+                android:textSize="10.5sp"
+                android:gravity="center"
+                android:paddingHorizontal="10dp" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <!-- Bottom Action Bar: Copy Button & Retry -->
     <LinearLayout

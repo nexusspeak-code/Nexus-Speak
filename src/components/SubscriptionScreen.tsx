@@ -429,7 +429,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
             {[
               'Unlimited transcription duration & storage',
-              'High-precision Tamil, Hindi, Telugu & Malayalam translation',
+              'High-precision Tamil, Kannada, Hindi, Telugu, Malayalam & Spanish translation',
               'All 6 AI rewriting tones + Custom Prompts',
               'Direct Keyboard Extension (iOS & Android IME)',
               'Priority neural processing & zero wait queue',

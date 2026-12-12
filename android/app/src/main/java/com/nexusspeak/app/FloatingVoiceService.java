@@ -33,14 +33,24 @@ import android.widget.Toast;
 import androidx.core.app.NotificationCompat;
 
 public class FloatingVoiceService extends Service {
+    public static final String ACTION_BUBBLE_STOPPED = "com.nexusspeak.app.ACTION_BUBBLE_STOPPED";
     private static final String CHANNEL_ID = "nexus_floating_service_channel";
     private static final int NOTIFICATION_ID = 1001;
 
     private WindowManager windowManager;
     private View bubbleView;
     private View widgetView;
+    private View dismissView;
+    private FrameLayout dismissCircle;
+    private View outsideBackdropView;
     private WindowManager.LayoutParams bubbleParams;
     private WindowManager.LayoutParams widgetParams;
+    private WindowManager.LayoutParams dismissParams;
+    private WindowManager.LayoutParams backdropParams;
+
+    private boolean isWidgetOpen = false;
+    private int savedBubbleX = 20;
+    private int savedBubbleY = 400;
 
     private SpeechRecognitionHelper speechHelper;
     private ClipboardManager clipboardManager;
@@ -54,12 +64,14 @@ public class FloatingVoiceService extends Service {
     private final String[] langLabels = {
             "🇮🇳 தமிழ் (Tamil) ➔ 🇬🇧 English",
             "🇬🇧 English ➔ 🇮🇳 தமிழ் (Tamil)",
+            "🇮🇳 ಕನ್ನಡ (Kannada) ➔ 🇬🇧 English",
             "🇮🇳 हिंदी (Hindi) ➔ 🇬🇧 English",
             "🇮🇳 తెలుగు (Telugu) ➔ 🇬🇧 English",
-            "🇮🇳 മലയാളം (Malayalam) ➔ 🇬🇧 English"
+            "🇮🇳 മലയാളം (Malayalam) ➔ 🇬🇧 English",
+            "🇪🇸 Español (Spanish) ➔ 🇬🇧 English"
     };
-    private final String[] sourceCodes = {"ta-IN", "en-IN", "hi-IN", "te-IN", "ml-IN"};
-    private final String[] targetCodes = {"en", "ta", "en", "en", "en"};
+    private final String[] sourceCodes = {"ta-IN", "en-IN", "kn-IN", "hi-IN", "te-IN", "ml-IN", "es-ES"};
+    private final String[] targetCodes = {"en", "ta", "en", "en", "en", "en", "en"};
 
     // Widget UI elements
     private TextView tvStatus;
@@ -69,11 +81,16 @@ public class FloatingVoiceService extends Service {
     private TextView tvTargetLabel;
     private TextView tvOriginalLabel;
     private TextView tvTranslatedLabel;
+    private TextView tvAutoCopyBadge;
+    private TextView fwModeTranscribe, fwModeTranslate, fwModeRewrite;
+    private TextView chipNatural, chipProfessional, chipFriendly, chipFormal, chipConcise;
+    private Button btnCopy;
     private FrameLayout btnMic;
     private ImageView imgMicIcon;
     private View[] waveBars;
 
     private String rawTranslatedText = "";
+    private String currentMode = "translate"; // transcribe | translate | rewrite
     private String currentTone = "natural";
     private boolean preferDirectMic = false;
 
@@ -109,8 +126,61 @@ public class FloatingVoiceService extends Service {
         speechHelper = new SpeechRecognitionHelper(this);
 
         updateScreenDimensions();
+        initDismissView();
+        initBackdropView();
         initBubbleView();
         initWidgetView();
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private int getOverlayLayoutFlag() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    private void initDismissView() {
+        LayoutInflater inflater = LayoutInflater.from(this);
+        dismissView = inflater.inflate(R.layout.layout_bubble_dismiss, null);
+        dismissCircle = dismissView.findViewById(R.id.dismiss_circle);
+
+        dismissParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                getOverlayLayoutFlag(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT
+        );
+        dismissParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        dismissParams.y = dpToPx(28);
+        dismissView.setVisibility(View.GONE);
+
+        try {
+            if (windowManager != null) {
+                windowManager.addView(dismissView, dismissParams);
+            }
+        } catch (Throwable e) {
+            android.util.Log.w("FloatingVoiceService", "Could not attach dismiss zone", e);
+        }
+    }
+
+    private void initBackdropView() {
+        FrameLayout backdrop = new FrameLayout(this);
+        backdrop.setBackgroundColor(0x38000000);
+        backdrop.setOnClickListener(v -> hideWidgetView());
+        outsideBackdropView = backdrop;
+
+        backdropParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                getOverlayLayoutFlag(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+        );
+        backdropParams.gravity = Gravity.TOP | Gravity.START;
     }
 
     private void updateScreenDimensions() {
@@ -127,27 +197,27 @@ public class FloatingVoiceService extends Service {
         LayoutInflater inflater = LayoutInflater.from(this);
         bubbleView = inflater.inflate(R.layout.layout_floating_bubble, null);
 
-        int layoutFlag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-
         bubbleParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                layoutFlag,
+                getOverlayLayoutFlag(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
         );
 
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
-        bubbleParams.x = 20;
-        bubbleParams.y = screenHeight / 3;
+        bubbleParams.x = 18;
+        bubbleParams.y = Math.max(dpToPx(48), screenHeight / 3);
+        savedBubbleX = bubbleParams.x;
+        savedBubbleY = bubbleParams.y;
 
-        // Superflow-style draggable bubble with Edge Snapping!
+        // Facebook Messenger Chat Head: Drag + Bottom 'X' Dismiss + Click Icon to Toggle Open/Close
         bubbleView.setOnTouchListener(new View.OnTouchListener() {
             private int initialX, initialY;
             private float initialTouchX, initialTouchY;
-            private static final int CLICK_THRESHOLD = 15;
+            private boolean isDragging = false;
+            private boolean hasEnteredDismissZone = false;
+            private static final int CLICK_THRESHOLD = 16;
 
             @Override
             public boolean onTouch(View v, MotionEvent event) {
@@ -157,21 +227,64 @@ public class FloatingVoiceService extends Service {
                         initialY = bubbleParams.y;
                         initialTouchX = event.getRawX();
                         initialTouchY = event.getRawY();
+                        isDragging = false;
+                        hasEnteredDismissZone = false;
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
-                        bubbleParams.x = initialX + (int) (event.getRawX() - initialTouchX);
-                        bubbleParams.y = initialY + (int) (event.getRawY() - initialTouchY);
-                        windowManager.updateViewLayout(bubbleView, bubbleParams);
+                        if (isWidgetOpen) {
+                            return true;
+                        }
+                        float dx = event.getRawX() - initialTouchX;
+                        float dy = event.getRawY() - initialTouchY;
+                        if (!isDragging && (Math.abs(dx) > CLICK_THRESHOLD || Math.abs(dy) > CLICK_THRESHOLD)) {
+                            isDragging = true;
+                            showDismissZone();
+                        }
+                        if (isDragging) {
+                            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(60);
+                            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(60);
+                            int maxX = Math.max(0, screenWidth - bw);
+                            int maxY = Math.max(0, screenHeight - bh);
+                            bubbleParams.x = Math.max(0, Math.min(maxX, initialX + (int) dx));
+                            bubbleParams.y = Math.max(0, Math.min(maxY, initialY + (int) dy));
+                            if (bubbleView.getWindowToken() != null) {
+                                windowManager.updateViewLayout(bubbleView, bubbleParams);
+                            }
+
+                            float bubbleCenterX = bubbleParams.x + bw / 2f;
+                            float bubbleCenterY = bubbleParams.y + bh / 2f;
+                            float dismissCenterX = screenWidth / 2f;
+                            float dismissCenterY = screenHeight - dpToPx(28 + 48);
+                            double dist = Math.hypot(bubbleCenterX - dismissCenterX, bubbleCenterY - dismissCenterY);
+                            boolean inZone = dist < dpToPx(74);
+
+                            if (inZone && !hasEnteredDismissZone) {
+                                hasEnteredDismissZone = true;
+                                vibratePhone(28);
+                                updateDismissCircleState(true);
+                            } else if (!inZone && hasEnteredDismissZone) {
+                                hasEnteredDismissZone = false;
+                                updateDismissCircleState(false);
+                            }
+                        }
                         return true;
 
                     case MotionEvent.ACTION_UP:
-                        float diffX = Math.abs(event.getRawX() - initialTouchX);
-                        float diffY = Math.abs(event.getRawY() - initialTouchY);
-                        if (diffX < CLICK_THRESHOLD && diffY < CLICK_THRESHOLD) {
+                    case MotionEvent.ACTION_CANCEL:
+                        hideDismissZone();
+                        if (isWidgetOpen) {
+                            // Clicking docked Messenger Chat Head closes the popup cleanly
+                            hideWidgetView();
+                            return true;
+                        }
+                        if (!isDragging) {
                             showWidgetView();
+                        } else if (hasEnteredDismissZone) {
+                            vibratePhone(38);
+                            Toast.makeText(FloatingVoiceService.this, "Floating Bubble removed", Toast.LENGTH_SHORT).show();
+                            stopSelf();
                         } else {
-                            // Snap to nearest edge (Superflow feature)
                             snapBubbleToEdge();
                         }
                         return true;
@@ -191,17 +304,57 @@ public class FloatingVoiceService extends Service {
         }
     }
 
-    private void snapBubbleToEdge() {
-        int bubbleWidth = bubbleView.getWidth();
-        int targetX = (bubbleParams.x + bubbleWidth / 2 < screenWidth / 2) ? 15 : screenWidth - bubbleWidth - 15;
+    private void showDismissZone() {
+        if (dismissView != null) {
+            dismissView.setVisibility(View.VISIBLE);
+            dismissView.setAlpha(0f);
+            dismissView.setTranslationY(dpToPx(24));
+            dismissView.animate().alpha(1f).translationY(0f).setDuration(160).start();
+            updateDismissCircleState(false);
+        }
+    }
 
-        ValueAnimator animator = ValueAnimator.ofInt(bubbleParams.x, targetX);
+    private void hideDismissZone() {
+        if (dismissView != null) {
+            dismissView.setVisibility(View.GONE);
+            updateDismissCircleState(false);
+        }
+    }
+
+    private void updateDismissCircleState(boolean active) {
+        if (dismissCircle == null) return;
+        dismissCircle.setBackgroundResource(active ? R.drawable.bg_dismiss_circle_active : R.drawable.bg_dismiss_circle);
+        float scale = active ? 1.24f : 1.0f;
+        dismissCircle.animate().scaleX(scale).scaleY(scale).setDuration(130).start();
+    }
+
+    private void snapBubbleToEdge() {
+        int bubbleWidth = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(60);
+        int bubbleHeight = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(60);
+        int targetX = (bubbleParams.x + bubbleWidth / 2 < screenWidth / 2) ? dpToPx(8) : screenWidth - bubbleWidth - dpToPx(8);
+        int clampedY = Math.max(dpToPx(32), Math.min(screenHeight - bubbleHeight - dpToPx(32), bubbleParams.y));
+        savedBubbleX = targetX;
+        savedBubbleY = clampedY;
+
+        animateBubbleTo(targetX, clampedY, true);
+    }
+
+    private void animateBubbleTo(int targetX, int targetY, boolean overshoot) {
+        final int startX = bubbleParams.x;
+        final int startY = bubbleParams.y;
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.setDuration(220);
-        animator.setInterpolator(new OvershootInterpolator(1.2f));
+        if (overshoot) {
+            animator.setInterpolator(new OvershootInterpolator(1.1f));
+        }
         animator.addUpdateListener(animation -> {
-            bubbleParams.x = (int) animation.getAnimatedValue();
-            if (bubbleView != null && bubbleView.getWindowToken() != null) {
-                windowManager.updateViewLayout(bubbleView, bubbleParams);
+            float t = (float) animation.getAnimatedValue();
+            bubbleParams.x = Math.round(startX + (targetX - startX) * t);
+            bubbleParams.y = Math.round(startY + (targetY - startY) * t);
+            if (bubbleView != null && bubbleView.getWindowToken() != null && windowManager != null) {
+                try {
+                    windowManager.updateViewLayout(bubbleView, bubbleParams);
+                } catch (Throwable ignored) {}
             }
         });
         animator.start();
@@ -211,22 +364,20 @@ public class FloatingVoiceService extends Service {
         LayoutInflater inflater = LayoutInflater.from(this);
         widgetView = inflater.inflate(R.layout.layout_floating_widget, null);
 
-        int layoutFlag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-
-        int maxWidgetPx = (int) (360 * getResources().getDisplayMetrics().density);
+        int maxWidgetPx = dpToPx(356);
         int widgetWidth = screenWidth > 0 ? Math.min((int) (screenWidth * 0.92f), maxWidgetPx) : maxWidgetPx;
 
         widgetParams = new WindowManager.LayoutParams(
                 widgetWidth,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                layoutFlag,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                getOverlayLayoutFlag(),
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
         );
 
-        widgetParams.gravity = Gravity.CENTER;
+        // Dock card cleanly right beneath the Messenger Chat Head icon at top-center
+        widgetParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        widgetParams.y = dpToPx(106);
 
         // UI elements
         tvStatus = widgetView.findViewById(R.id.tv_widget_status);
@@ -236,6 +387,7 @@ public class FloatingVoiceService extends Service {
         tvTargetLabel = widgetView.findViewById(R.id.tv_target_lang_label);
         tvOriginalLabel = widgetView.findViewById(R.id.tv_original_label);
         tvTranslatedLabel = widgetView.findViewById(R.id.tv_translated_label);
+        tvAutoCopyBadge = widgetView.findViewById(R.id.tv_auto_copy_badge);
         btnMic = widgetView.findViewById(R.id.btn_floating_mic);
         imgMicIcon = widgetView.findViewById(R.id.img_widget_mic_icon);
 
@@ -252,14 +404,24 @@ public class FloatingVoiceService extends Service {
 
         ImageButton btnMinimize = widgetView.findViewById(R.id.btn_minimize);
         ImageButton btnShare = widgetView.findViewById(R.id.btn_share_whatsapp);
-        Button btnCopy = widgetView.findViewById(R.id.btn_copy_translation);
+        btnCopy = widgetView.findViewById(R.id.btn_copy_translation);
         Button btnClear = widgetView.findViewById(R.id.btn_clear_text);
         LinearLayout layoutLang = widgetView.findViewById(R.id.layout_lang_capsule);
 
+        // Mode switcher pills (Transcribe | Translate | Rewrite)
+        fwModeTranscribe = widgetView.findViewById(R.id.fw_mode_transcribe);
+        fwModeTranslate = widgetView.findViewById(R.id.fw_mode_translate);
+        fwModeRewrite = widgetView.findViewById(R.id.fw_mode_rewrite);
+        fwModeTranscribe.setOnClickListener(v -> setFloatingMode("transcribe"));
+        fwModeTranslate.setOnClickListener(v -> setFloatingMode("translate"));
+        fwModeRewrite.setOnClickListener(v -> setFloatingMode("rewrite"));
+
         // Tone chips
-        TextView chipNatural = widgetView.findViewById(R.id.chip_tone_natural);
-        TextView chipFormal = widgetView.findViewById(R.id.chip_tone_formal);
-        TextView chipConcise = widgetView.findViewById(R.id.chip_tone_concise);
+        chipNatural = widgetView.findViewById(R.id.chip_tone_natural);
+        chipProfessional = widgetView.findViewById(R.id.chip_tone_professional);
+        chipFriendly = widgetView.findViewById(R.id.chip_tone_friendly);
+        chipFormal = widgetView.findViewById(R.id.chip_tone_formal);
+        chipConcise = widgetView.findViewById(R.id.chip_tone_concise);
 
         // Language switcher toggle
         updateLangLabels();
@@ -271,29 +433,40 @@ public class FloatingVoiceService extends Service {
         });
 
         // Tone Selector
-        chipNatural.setOnClickListener(v -> setTone("natural", chipNatural, chipFormal, chipConcise));
-        chipFormal.setOnClickListener(v -> setTone("formal", chipFormal, chipNatural, chipConcise));
-        chipConcise.setOnClickListener(v -> setTone("concise", chipConcise, chipNatural, chipFormal));
+        chipNatural.setOnClickListener(v -> setTone("natural"));
+        chipProfessional.setOnClickListener(v -> setTone("professional"));
+        chipFriendly.setOnClickListener(v -> setTone("friendly"));
+        chipFormal.setOnClickListener(v -> setTone("formal"));
+        chipConcise.setOnClickListener(v -> setTone("concise"));
 
         // Mic Button
         btnMic.setOnClickListener(v -> toggleListening());
 
-        // Copy Button (Copies & Auto-Minimizes so WhatsApp is immediately open)
+        if (tvAutoCopyBadge != null) {
+            tvAutoCopyBadge.setText("AUTO-COPY ON");
+            tvAutoCopyBadge.setTextColor(0xFFA7F3D0);
+        }
+
+        // Copy Button (Copies & Auto-Minimizes so WhatsApp/target app is immediately open)
+        btnCopy.setText("📋 Copy & Paste in App");
         btnCopy.setOnClickListener(v -> {
             String textToCopy = tvTranslated.getText().toString();
-            if (textToCopy.isEmpty() || textToCopy.startsWith("Translated English")) {
+            if (textToCopy.isEmpty() || textToCopy.startsWith("Translated") || textToCopy.startsWith("Waiting for")) {
                 textToCopy = tvSpoken.getText().toString();
             }
 
-            if (!textToCopy.isEmpty() && !textToCopy.startsWith("Speak now")) {
+            if (!textToCopy.isEmpty() && !textToCopy.startsWith("Speak now") && !textToCopy.startsWith("Listening")) {
                 copyToClipboard(textToCopy);
                 vibratePhone(40);
-                Toast.makeText(FloatingVoiceService.this, "✓ Copied! Paste into WhatsApp", Toast.LENGTH_SHORT).show();
+                Toast.makeText(FloatingVoiceService.this, "✓ Copied! Paste into your app", Toast.LENGTH_SHORT).show();
                 hideWidgetView();
             } else {
                 Toast.makeText(FloatingVoiceService.this, "Please speak something first", Toast.LENGTH_SHORT).show();
             }
         });
+
+        setFloatingMode(currentMode);
+        setTone(currentTone);
 
         // Share to WhatsApp Button
         btnShare.setOnClickListener(v -> {
@@ -319,57 +492,80 @@ public class FloatingVoiceService extends Service {
     }
 
     private void updateLangLabels() {
+        String src;
+        String tgt;
+        String origTag;
         if (currentLangIndex == 0) {
-            tvSourceLabel.setText("🇮🇳 தமிழ் (Tamil)");
-            tvTargetLabel.setText("🇬🇧 English");
-            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (தமிழ்)");
-            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
+            src = "🇮🇳 தமிழ் (Tamil)"; tgt = "🇬🇧 English"; origTag = "தமிழ்";
         } else if (currentLangIndex == 1) {
-            tvSourceLabel.setText("🇬🇧 English");
-            tvTargetLabel.setText("🇮🇳 தமிழ் (Tamil)");
-            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (ENGLISH)");
-            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (தமிழ்)");
+            src = "🇬🇧 English"; tgt = "🇮🇳 தமிழ் (Tamil)"; origTag = "ENGLISH";
         } else if (currentLangIndex == 2) {
-            tvSourceLabel.setText("🇮🇳 हिंदी (Hindi)");
-            tvTargetLabel.setText("🇬🇧 English");
-            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (हिंदी)");
-            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
+            src = "🇮🇳 ಕನ್ನಡ (Kannada)"; tgt = "🇬🇧 English"; origTag = "ಕನ್ನಡ";
         } else if (currentLangIndex == 3) {
-            tvSourceLabel.setText("🇮🇳 తెలుగు (Telugu)");
-            tvTargetLabel.setText("🇬🇧 English");
-            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (తెలుగు)");
-            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
+            src = "🇮🇳 हिंदी (Hindi)"; tgt = "🇬🇧 English"; origTag = "हिंदी";
+        } else if (currentLangIndex == 4) {
+            src = "🇮🇳 తెలుగు (Telugu)"; tgt = "🇬🇧 English"; origTag = "తెలుగు";
+        } else if (currentLangIndex == 5) {
+            src = "🇮🇳 മലയാളം (Malayalam)"; tgt = "🇬🇧 English"; origTag = "മലയാളം";
         } else {
-            tvSourceLabel.setText("🇮🇳 മലയാളം (Malayalam)");
-            tvTargetLabel.setText("🇬🇧 English");
-            if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (മലയാളം)");
-            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("READY TO PASTE IN WHATSAPP (EN)");
+            src = "🇪🇸 Español (Spanish)"; tgt = "🇬🇧 English"; origTag = "ESPAÑOL";
         }
+
+        tvSourceLabel.setText(src);
+        if ("transcribe".equals(currentMode)) {
+            tvTargetLabel.setText("Same Language");
+            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("TRANSCRIBED OUTPUT (" + origTag + ")");
+        } else {
+            tvTargetLabel.setText(tgt);
+            String outTag = "en".equals(targetCodes[currentLangIndex]) ? "EN" : "தமிழ்";
+            String modeTag = "rewrite".equals(currentMode) ? "AI REWRITE" : "READY TO PASTE";
+            if (tvTranslatedLabel != null) tvTranslatedLabel.setText(modeTag + " (" + outTag + ")");
+        }
+        if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (" + origTag + ")");
     }
 
-    private void setTone(String tone, TextView selected, TextView other1, TextView other2) {
+    private void setFloatingMode(String mode) {
+        currentMode = mode;
+        stylePill(fwModeTranscribe, "transcribe".equals(mode), false);
+        stylePill(fwModeTranslate, "translate".equals(mode), false);
+        stylePill(fwModeRewrite, "rewrite".equals(mode), false);
+        updateLangLabels();
+    }
+
+    private void setTone(String tone) {
         currentTone = tone;
-        selected.setBackgroundResource(R.drawable.bg_action_gradient);
-        selected.setTextColor(0xFFFFFFFF);
-        other1.setBackgroundResource(R.drawable.bg_chip_tone);
-        other1.setTextColor(0xFF94A3B8);
-        other2.setBackgroundResource(R.drawable.bg_chip_tone);
-        other2.setTextColor(0xFF94A3B8);
+        stylePill(chipNatural, "natural".equals(tone), true);
+        stylePill(chipProfessional, "professional".equals(tone), true);
+        stylePill(chipFriendly, "friendly".equals(tone), true);
+        stylePill(chipFormal, "formal".equals(tone), true);
+        stylePill(chipConcise, "concise".equals(tone), true);
 
         if (!rawTranslatedText.isEmpty()) {
             applyToneToText(rawTranslatedText);
+            copyToClipboard(tvTranslated.getText().toString());
+        }
+    }
+
+    private void stylePill(TextView tv, boolean active, boolean isChip) {
+        if (tv == null) return;
+        if (active) {
+            tv.setBackgroundResource(R.drawable.bg_action_gradient);
+            tv.setTextColor(0xFFFFFFFF);
+        } else {
+            if (isChip) {
+                tv.setBackgroundResource(R.drawable.bg_chip_tone);
+            } else {
+                tv.setBackground(null);
+            }
+            tv.setTextColor(0xFF94A3B8);
         }
     }
 
     private void applyToneToText(String baseText) {
-        if (currentTone.equals("formal")) {
-            String polished = "Dear Sir/Madam, " + baseText + ". Thank you and regards.";
-            tvTranslated.setText(polished);
-        } else if (currentTone.equals("concise")) {
-            tvTranslated.setText(baseText.replace("Please note that ", "").replace("I would like to tell you that ", ""));
-        } else {
-            tvTranslated.setText(baseText);
-        }
+        String targetCode = "transcribe".equals(currentMode) ? sourceCodes[currentLangIndex] : targetCodes[currentLangIndex];
+        String effectiveTone = ("rewrite".equals(currentMode) && "natural".equals(currentTone)) ? "professional" : currentTone;
+        String polished = TranslationHelper.polishTone(baseText, effectiveTone, targetCode);
+        tvTranslated.setText(polished);
     }
 
     private void toggleListening() {
@@ -406,28 +602,35 @@ public class FloatingVoiceService extends Service {
             @Override
             public void onSpeechComplete(String finalText) {
                 tvSpoken.setText(finalText);
-                tvStatus.setText("Translating speech...");
+                tvStatus.setText("transcribe".equals(currentMode) ? "Polishing speech..." : "Translating speech...");
                 resetWaveform();
 
-                TranslationHelper.translate(finalText, sourceLang, targetLang, new TranslationHelper.TranslationCallback() {
-                    @Override
-                    public void onSuccess(String translatedText) {
-                        rawTranslatedText = translatedText;
-                        applyToneToText(translatedText);
-                        tvStatus.setText("✓ Ready! Auto-copied to clipboard.");
-                        copyToClipboard(tvTranslated.getText().toString());
-                        vibratePhone(45);
-                        Toast.makeText(FloatingVoiceService.this, "✓ Copied! Ready to paste into WhatsApp", Toast.LENGTH_SHORT).show();
-                    }
+                TranslationHelper.processSpeech(
+                        finalText,
+                        currentMode,
+                        currentTone,
+                        sourceLang,
+                        targetLang,
+                        new TranslationHelper.ProcessCallback() {
+                            @Override
+                            public void onSuccess(String coreText, String polishedText) {
+                                rawTranslatedText = coreText;
+                                tvTranslated.setText(polishedText);
+                                tvStatus.setText("✓ Ready! Auto-copied to clipboard.");
+                                copyToClipboard(polishedText);
+                                vibratePhone(45);
+                                Toast.makeText(FloatingVoiceService.this, "✓ Copied! Ready to paste", Toast.LENGTH_SHORT).show();
+                            }
 
-                    @Override
-                    public void onError(String error) {
-                        rawTranslatedText = finalText;
-                        tvTranslated.setText(finalText);
-                        tvStatus.setText("Direct speech copied.");
-                        copyToClipboard(finalText);
-                    }
-                });
+                            @Override
+                            public void onError(String fallbackCore, String error) {
+                                rawTranslatedText = fallbackCore;
+                                tvTranslated.setText(fallbackCore);
+                                tvStatus.setText("Direct speech copied.");
+                                copyToClipboard(fallbackCore);
+                            }
+                        }
+                );
             }
 
             @Override
@@ -515,33 +718,60 @@ public class FloatingVoiceService extends Service {
     }
 
     private void showWidgetView() {
+        if (isWidgetOpen) return;
         try {
-            if (bubbleView != null && bubbleView.getWindowToken() != null) {
-                windowManager.removeView(bubbleView);
+            updateScreenDimensions();
+            savedBubbleX = bubbleParams.x;
+            savedBubbleY = bubbleParams.y;
+
+            // Z-order bottom-to-top: 1) Outside Tap Backdrop -> 2) Popup Card -> 3) Messenger Chat Head Icon
+            if (outsideBackdropView != null && outsideBackdropView.getWindowToken() == null) {
+                windowManager.addView(outsideBackdropView, backdropParams);
             }
-            windowManager.addView(widgetView, widgetParams);
-        } catch (Exception e) {
+            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(60);
+            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(60);
+            int dockedBubbleY = dpToPx(38);
+            int dockedBubbleX = Math.max(0, (screenWidth - bw) / 2);
+
+            widgetParams.y = dockedBubbleY + bh + dpToPx(8);
+            if (widgetView != null && widgetView.getWindowToken() == null) {
+                windowManager.addView(widgetView, widgetParams);
+            }
+
+            if (bubbleView != null) {
+                if (bubbleView.getWindowToken() != null) {
+                    windowManager.removeView(bubbleView);
+                }
+                windowManager.addView(bubbleView, bubbleParams);
+                animateBubbleTo(dockedBubbleX, dockedBubbleY, true);
+            }
+            isWidgetOpen = true;
+        } catch (Throwable e) {
             e.printStackTrace();
         }
     }
 
     private void hideWidgetView() {
+        if (!isWidgetOpen && (widgetView == null || widgetView.getWindowToken() == null)) return;
         try {
+            isWidgetOpen = false;
+            if (speechHelper != null && speechHelper.isCurrentlyListening()) {
+                speechHelper.stopListening();
+                resetWaveform();
+            }
             if (widgetView != null && widgetView.getWindowToken() != null) {
                 windowManager.removeView(widgetView);
             }
-            if (bubbleView != null && bubbleView.getWindowToken() == null) {
-                try {
-            if (windowManager != null && bubbleView != null) {
-                windowManager.addView(bubbleView, bubbleParams);
+            if (outsideBackdropView != null && outsideBackdropView.getWindowToken() != null) {
+                windowManager.removeView(outsideBackdropView);
+            }
+            if (bubbleView != null) {
+                if (bubbleView.getWindowToken() == null) {
+                    windowManager.addView(bubbleView, bubbleParams);
+                }
+                animateBubbleTo(savedBubbleX, savedBubbleY, true);
             }
         } catch (Throwable e) {
-            android.util.Log.e("FloatingVoiceService", "Error attaching bubble view", e);
-            Toast.makeText(this, "Please enable 'Display over other apps' in Settings", Toast.LENGTH_LONG).show();
-            stopSelf();
-        }
-            }
-        } catch (Exception e) {
             e.printStackTrace();
         }
     }
@@ -596,6 +826,21 @@ public class FloatingVoiceService extends Service {
             if (widgetView != null && widgetView.getWindowToken() != null && windowManager != null) {
                 windowManager.removeView(widgetView);
             }
+        } catch (Throwable ignored) {}
+        try {
+            if (outsideBackdropView != null && outsideBackdropView.getWindowToken() != null && windowManager != null) {
+                windowManager.removeView(outsideBackdropView);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            if (dismissView != null && dismissView.getWindowToken() != null && windowManager != null) {
+                windowManager.removeView(dismissView);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Intent stoppedIntent = new Intent(ACTION_BUBBLE_STOPPED);
+            stoppedIntent.setPackage(getPackageName());
+            sendBroadcast(stoppedIntent);
         } catch (Throwable ignored) {}
     }
 }

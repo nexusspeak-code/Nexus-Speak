@@ -42,7 +42,10 @@ public class TranslationHelper {
         String srcCode = cleanLanguageCode(sourceLang);
         String tgtCode = cleanLanguageCode(targetLang);
         String normalized = normalizeSpeech(text.trim(), srcCode);
-        String cacheKey = srcCode + "|" + tgtCode + "|" + normalized;
+        // If user spoke Latin-script code-mixed Hinglish/Tanglish/Kanglish, allow auto detection when target is English
+        boolean isAsciiOnly = normalized.matches("^[\\x00-\\x7F]+$");
+        String querySl = (isAsciiOnly && !"en".equals(srcCode) && !"es".equals(srcCode)) ? "auto" : srcCode;
+        String cacheKey = querySl + "|" + tgtCode + "|" + normalized;
         String cached = translationCache.get(cacheKey);
         if (cached != null) {
             mainHandler.post(() -> callback.onSuccess(cached));
@@ -55,7 +58,7 @@ public class TranslationHelper {
 
                 // 1. Google Translate NMT Engine (dict-chrome-ex) - High accuracy & low latency
                 String chromeUrlStr = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl="
-                        + srcCode + "&tl=" + tgtCode + "&q=" + encodedText;
+                        + querySl + "&tl=" + tgtCode + "&q=" + encodedText;
 
                 URL url1 = new URL(chromeUrlStr);
                 HttpURLConnection conn1 = (HttpURLConnection) url1.openConnection();
@@ -92,7 +95,7 @@ public class TranslationHelper {
             try {
                 String encodedText = URLEncoder.encode(normalized, StandardCharsets.UTF_8.toString());
                 String gtxUrlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl="
-                        + srcCode + "&tl=" + tgtCode + "&dt=t&q=" + encodedText;
+                        + querySl + "&tl=" + tgtCode + "&dt=t&q=" + encodedText;
 
                 URL url2 = new URL(gtxUrlStr);
                 HttpURLConnection conn2 = (HttpURLConnection) url2.openConnection();
@@ -170,17 +173,144 @@ public class TranslationHelper {
             for (String[] pair : replacements) {
                 text = text.replace(pair[0], pair[1]);
             }
+            String[][] tanglishWordPairs = {
+                {"\\bnaalaikku\\b", "tomorrow"},
+                {"\\bnaan\\b", "I"},
+                {"\\bvarala\\b", "will not come"},
+                {"\\bvaruren\\b", "am coming"},
+                {"\\bvenum\\b", "need"},
+                {"\\bvendaam\\b", "do not need"},
+                {"\\bkonjam\\b", "a little"},
+                {"\\bsollunga\\b", "please tell"},
+                {"\\banupunga\\b", "please send"},
+                {"\\benaku\\b", "to me"},
+                {"\\bmudinjiduchu\\b", "is finished"},
+                {"\\bpannuren\\b", "will do"},
+                {"\\bromba thanks\\b", "thank you very much"}
+            };
+            for (String[] pair : tanglishWordPairs) {
+                text = text.replaceAll("(?i)" + pair[0], pair[1]);
+            }
+        } else if ("hi".equalsIgnoreCase(srcCode)) {
+            String[][] hinglishPairs = {
+                {"\\bkal subah\\b", "tomorrow morning"},
+                {"\\bbaje\\b", "o'clock"},
+                {"\\bbhej dunga\\b", "will send"},
+                {"\\bthik hai\\b", "okay"},
+                {"\\bkar dunga\\b", "will do"},
+                {"\\baaj sham\\b", "this evening"},
+                {"\\bjaldi\\b", "quickly"}
+            };
+            for (String[] pair : hinglishPairs) {
+                text = text.replaceAll("(?i)" + pair[0], pair[1]);
+            }
+        } else if ("kn".equalsIgnoreCase(srcCode)) {
+            String[][] kanglishPairs = {
+                {"\\bnaale\\b", "tomorrow"},
+                {"\\bnaanu\\b", "I"},
+                {"\\bbaralla\\b", "will not come"},
+                {"\\bbeku\\b", "need"},
+                {"\\bmaadtini\\b", "will do"},
+                {"\\bkalsi\\b", "please send"}
+            };
+            for (String[] pair : kanglishPairs) {
+                text = text.replaceAll("(?i)" + pair[0], pair[1]);
+            }
         }
         return text;
     }
 
-    private static String cleanLanguageCode(String fullCode) {
+    public interface ProcessCallback {
+        void onSuccess(String coreText, String polishedText);
+        void onError(String fallbackCore, String error);
+    }
+
+    public static void processSpeech(
+            String input,
+            String mode,
+            String tone,
+            String sourceLang,
+            String targetLang,
+            ProcessCallback callback
+    ) {
+        if (input == null || input.trim().isEmpty()) {
+            callback.onSuccess("", "");
+            return;
+        }
+        String trimmed = input.trim();
+        String effectiveTone = ("rewrite".equals(mode) && "natural".equals(tone)) ? "professional" : tone;
+
+        if ("transcribe".equals(mode)) {
+            String polished = polishTone(trimmed, effectiveTone, sourceLang);
+            callback.onSuccess(trimmed, polished);
+            return;
+        }
+
+        translate(trimmed, sourceLang, targetLang, new TranslationCallback() {
+            @Override
+            public void onSuccess(String translatedText) {
+                String polished = polishTone(translatedText, effectiveTone, targetLang);
+                callback.onSuccess(translatedText, polished);
+            }
+
+            @Override
+            public void onError(String error) {
+                callback.onError(trimmed, error);
+            }
+        });
+    }
+
+    public static String polishTone(String baseText, String tone, String targetCode) {
+        if (baseText == null) return "";
+        String cleaned = baseText.replaceAll("\\s+", " ").trim();
+        if (cleaned.isEmpty()) return "";
+
+        String tgt = cleanLanguageCode(targetCode);
+        if ("en".equals(tgt) || "es".equals(tgt)) {
+            cleaned = Character.toUpperCase(cleaned.charAt(0)) + cleaned.substring(1);
+            if (!cleaned.endsWith(".") && !cleaned.endsWith("!") && !cleaned.endsWith("?")) {
+                cleaned = cleaned + ".";
+            }
+        }
+
+        if ("professional".equals(tone)) {
+            if ("ta".equals(tgt)) {
+                return "மதிப்பிற்குரிய குழுவினரே,\n\nநமது புதுப்பிப்பு குறித்து: " + cleaned + "\n\nநன்றியுடன்,";
+            }
+            return "Dear Team,\n\nRegarding our update: " + cleaned + "\n\nPlease review and let me know your thoughts.\n\nBest regards,";
+        }
+        if ("friendly".equals(tone)) {
+            if ("ta".equals(tgt)) {
+                return "வணக்கம் நண்பா! 😊 " + cleaned;
+            }
+            return "Hey there! 😊 " + cleaned + " Let me know what you think!";
+        }
+        if ("formal".equals(tone)) {
+            if ("ta".equals(tgt)) {
+                return "வணக்கம்,\n\n" + cleaned + "\n\nநன்றி.";
+            }
+            return "Dear Sir/Madam,\n\n" + cleaned + "\n\nThank you and regards.";
+        }
+        if ("concise".equals(tone)) {
+            String concise = cleaned
+                    .replaceAll("(?i)^(Actually,?\\s+|Basically,?\\s+|Please note that\\s+|I would like to tell you that\\s+|I just wanted to say that\\s+|Hello[^,]*,\\s*|Hey[^,]*,\\s*)", "");
+            if (!concise.isEmpty() && ("en".equals(tgt) || "es".equals(tgt))) {
+                concise = Character.toUpperCase(concise.charAt(0)) + concise.substring(1);
+            }
+            return concise;
+        }
+        return cleaned;
+    }
+
+    public static String cleanLanguageCode(String fullCode) {
         if (fullCode == null) return "en";
         String lower = fullCode.toLowerCase();
         if (lower.startsWith("ta")) return "ta";
         if (lower.startsWith("hi")) return "hi";
         if (lower.startsWith("te")) return "te";
         if (lower.startsWith("ml")) return "ml";
+        if (lower.startsWith("kn")) return "kn";
+        if (lower.startsWith("es")) return "es";
         if (lower.startsWith("en")) return "en";
         return lower.split("-")[0];
     }
