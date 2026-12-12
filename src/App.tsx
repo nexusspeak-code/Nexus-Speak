@@ -32,6 +32,7 @@ import { speechAudioEngine } from './services/speechService';
 import { translateText, rewriteTextTone, SampleSpeechPrompt } from './services/aiLanguageService';
 
 import { HeaderIsland } from './components/HeaderIsland';
+import { DesktopSidebar } from './components/DesktopSidebar';
 import { BottomNav } from './components/BottomNav';
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -69,7 +70,7 @@ export const App: React.FC = () => {
 
   // Navigation & Shell States
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('studio');
-  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [isPhonePreview, setIsPhonePreview] = useState<boolean>(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [shareText, setShareText] = useState<string | null>(null);
 
@@ -467,8 +468,8 @@ export const App: React.FC = () => {
       <div className="bg-glow-orb-1" />
       <div className="bg-glow-orb-2" />
 
-      {/* Main Shell Chassis */}
-      <div className={`shell-wrapper ${isExpanded ? 'expanded-mode' : ''}`}>
+      {/* Main Shell: Full-Screen SaaS Web App on Desktop, Edge-to-Edge on Mobile/APK, Phone Frame if toggled */}
+      <div className={`shell-wrapper ${isPhonePreview ? 'phone-preview-mode' : 'desktop-full-shell'}`}>
         {authLoading ? (
           <div
             style={{
@@ -502,188 +503,204 @@ export const App: React.FC = () => {
             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Checking session...</div>
           </div>
         ) : !isAuthenticated || isPasswordRecovery ? (
-          <AuthScreen
-            theme={preferences.theme}
-            onToggleTheme={() =>
-              handleUpdatePreferences({
-                ...preferences,
-                theme: preferences.theme === 'dark' ? 'light' : 'dark',
-              })
-            }
-            recoveryMode={isPasswordRecovery}
-            onRecoveryComplete={() => {
-              setIsPasswordRecovery(false);
-              setIsAuthenticated(true);
-              try {
-                (window as any).AndroidAuthBridge?.setLoggedIn?.(true);
-              } catch {}
-            }}
-          />
+          <div className="auth-stage-wrapper">
+            <AuthScreen
+              theme={preferences.theme}
+              onToggleTheme={() =>
+                handleUpdatePreferences({
+                  ...preferences,
+                  theme: preferences.theme === 'dark' ? 'light' : 'dark',
+                })
+              }
+              recoveryMode={isPasswordRecovery}
+              onRecoveryComplete={() => {
+                setIsPasswordRecovery(false);
+                setIsAuthenticated(true);
+                try {
+                  (window as any).AndroidAuthBridge?.setLoggedIn?.(true);
+                } catch {}
+              }}
+            />
+          </div>
         ) : (
-          <>
-        {/* Top Notch & Status Bar */}
-        <HeaderIsland
-          theme={preferences.theme}
-          onToggleTheme={() =>
-            handleUpdatePreferences({
-              ...preferences,
-              theme: preferences.theme === 'dark' ? 'light' : 'dark',
-            })
-          }
-          isExpanded={isExpanded}
-          onToggleExpanded={() => setIsExpanded(!isExpanded)}
-          user={user}
-          subscription={subscription}
-          onOpenSubscription={() => setActiveScreen('subscription')}
-          currentMode={currentMode}
-        />
+          <div className="desktop-workspace">
+            {/* Desktop Left Sidebar (Automatically hidden on Mobile / APK / Phone Preview) */}
+            <DesktopSidebar
+              activeScreen={activeScreen}
+              onSelectScreen={(screen) => setActiveScreen(screen)}
+              historyCount={historyRecords.length}
+              user={user}
+              subscription={subscription}
+            />
 
-        {/* Scrollable Screen Content */}
-        <main className="screen-scroll-container">
-          {activeScreen === 'studio' && (
-            <>
-              {currentRecord ? (
-                <ResultEditor
-                  currentRecord={currentRecord}
-                  onUpdateText={handleUpdateCurrentText}
-                  onApplyTone={handleApplyTone}
-                  onSaveRecord={handleSaveCurrentRecord}
-                  onShare={(txt) => setShareText(txt)}
-                  onReset={() => setCurrentRecord(null)}
-                  historyEnabled={preferences.historyEnabled}
-                  isApplyingTone={isApplyingTone}
-                />
-              ) : (
-                <HomeVoiceStudio
-                  currentMode={currentMode}
-                  onChangeMode={setCurrentMode}
-                  sourceLang={sourceLang}
-                  onChangeSourceLang={setSourceLang}
-                  targetLang={targetLang}
-                  onChangeTargetLang={setTargetLang}
-                  onStartRecording={handleStartRecording}
-                  onSimulateSpeechSample={handleSimulateSpeechSample}
-                  onDirectTextInput={(txt) => processAudioResult(txt, 2)}
-                  subscription={subscription}
-                  recentRecords={historyRecords}
-                  onSelectRecord={(rec) => setCurrentRecord(rec)}
-                  onOpenSubscription={() => setActiveScreen('subscription')}
+            <div className="workspace-main">
+              {/* Top Header */}
+              <HeaderIsland
+                theme={preferences.theme}
+                onToggleTheme={() =>
+                  handleUpdatePreferences({
+                    ...preferences,
+                    theme: preferences.theme === 'dark' ? 'light' : 'dark',
+                  })
+                }
+                isPhonePreview={isPhonePreview}
+                onTogglePhonePreview={() => setIsPhonePreview(!isPhonePreview)}
+                user={user}
+                subscription={subscription}
+                onOpenSubscription={() => setActiveScreen('subscription')}
+                activeScreen={activeScreen}
+                currentMode={currentMode}
+              />
+
+              {/* Scrollable Screen Content */}
+              <main className="screen-scroll-container">
+                <div className="desktop-content-inner">
+                  {activeScreen === 'studio' && (
+                    <>
+                      {currentRecord ? (
+                        <ResultEditor
+                          currentRecord={currentRecord}
+                          onUpdateText={handleUpdateCurrentText}
+                          onApplyTone={handleApplyTone}
+                          onSaveRecord={handleSaveCurrentRecord}
+                          onShare={(txt) => setShareText(txt)}
+                          onReset={() => setCurrentRecord(null)}
+                          historyEnabled={preferences.historyEnabled}
+                          isApplyingTone={isApplyingTone}
+                        />
+                      ) : (
+                        <HomeVoiceStudio
+                          currentMode={currentMode}
+                          onChangeMode={setCurrentMode}
+                          sourceLang={sourceLang}
+                          onChangeSourceLang={setSourceLang}
+                          targetLang={targetLang}
+                          onChangeTargetLang={setTargetLang}
+                          onStartRecording={handleStartRecording}
+                          onSimulateSpeechSample={handleSimulateSpeechSample}
+                          onDirectTextInput={(txt) => processAudioResult(txt, 2)}
+                          subscription={subscription}
+                          recentRecords={historyRecords}
+                          onSelectRecord={(rec) => setCurrentRecord(rec)}
+                          onOpenSubscription={() => setActiveScreen('subscription')}
+                        />
+                      )}
+                    </>
+                  )}
+
+                  {activeScreen === 'history' && (
+                    <HistoryScreen
+                      records={historyRecords}
+                      historyEnabled={preferences.historyEnabled}
+                      onSelectRecord={(rec) => {
+                        setCurrentRecord(rec);
+                        setActiveScreen('studio');
+                      }}
+                      onToggleFavourite={(id) => {
+                        const updated = historyRecords.map((r) =>
+                          r.id === id ? { ...r, isFavourite: !r.isFavourite } : r
+                        );
+                        setHistoryRecords(updated);
+                        saveUserHistoryLocal(user.id, updated);
+                        const toggled = updated.find((r) => r.id === id);
+                        if (toggled) void syncTranscriptionUpsert(user.id, toggled);
+                      }}
+                      onDeleteRecord={(id) => {
+                        const updated = historyRecords.filter((r) => r.id !== id);
+                        setHistoryRecords(updated);
+                        saveUserHistoryLocal(user.id, updated);
+                        void syncTranscriptionDelete(user.id, id);
+                      }}
+                      onClearAll={() => {
+                        setHistoryRecords([]);
+                        saveUserHistoryLocal(user.id, []);
+                        void syncTranscriptionsClear(user.id);
+                      }}
+                      onNavigateStudio={() => setActiveScreen('studio')}
+                    />
+                  )}
+
+                  {activeScreen === 'subscription' && (
+                    <SubscriptionScreen
+                      subscription={subscription}
+                      onUpgradePlan={handleUpgradeSubscription}
+                      onRestorePurchases={() => {
+                        handleUpgradeSubscription('premium', 'yearly');
+                      }}
+                    />
+                  )}
+
+                  {activeScreen === 'keyboard-demo' && <KeyboardCompanionModal />}
+
+                  {activeScreen === 'settings' && (
+                    <SettingsScreen
+                      preferences={preferences}
+                      onUpdatePreferences={handleUpdatePreferences}
+                      user={user}
+                      onOpenPrivacyModal={() => setShowOnboarding(true)}
+                      onSignOut={handleSignOut}
+                      onDeleteAccount={handleDeleteAccount}
+                    />
+                  )}
+                </div>
+              </main>
+
+              {/* Bottom Nav Tabs (Visible on Mobile / APK / Phone Preview) */}
+              <BottomNav
+                activeScreen={activeScreen}
+                onSelectScreen={(screen) => {
+                  setActiveScreen(screen);
+                }}
+                historyCount={historyRecords.length}
+              />
+
+              {/* Recording Screen Overlay */}
+              <RecordingOverlay
+                isRecording={isRecording}
+                isPaused={isPaused}
+                frequencyData={frequencyData}
+                interimTranscript={interimTranscript}
+                sourceLang={sourceLang}
+                onPauseToggle={handlePauseToggle}
+                onStop={handleStopRecordingAndProcess}
+                onCancel={handleCancelRecording}
+              />
+
+              {/* Processing Neural Overlay */}
+              <ProcessingOverlay
+                isProcessing={isProcessing}
+                mode={currentMode}
+                stepMessage={stepMessage}
+                sourceLang={sourceLang}
+                targetLang={targetLang}
+                onCancel={() => setIsProcessing(false)}
+              />
+
+              {/* Welcome / Privacy Policy Modal */}
+              <OnboardingModal
+                isOpen={showOnboarding}
+                onClose={() => {
+                  setShowOnboarding(false);
+                }}
+                onCompleteGuest={() => {
+                  setShowOnboarding(false);
+                }}
+                onSignInUser={() => {
+                  setShowOnboarding(false);
+                }}
+              />
+
+              {/* Share Modal */}
+              {shareText && (
+                <ShareModal
+                  isOpen={!!shareText}
+                  onClose={() => setShareText(null)}
+                  textToShare={shareText}
+                  record={currentRecord}
                 />
               )}
-            </>
-          )}
-
-          {activeScreen === 'history' && (
-            <HistoryScreen
-              records={historyRecords}
-              historyEnabled={preferences.historyEnabled}
-              onSelectRecord={(rec) => {
-                setCurrentRecord(rec);
-                setActiveScreen('studio');
-              }}
-              onToggleFavourite={(id) => {
-                const updated = historyRecords.map((r) =>
-                  r.id === id ? { ...r, isFavourite: !r.isFavourite } : r
-                );
-                setHistoryRecords(updated);
-                saveUserHistoryLocal(user.id, updated);
-                const toggled = updated.find((r) => r.id === id);
-                if (toggled) void syncTranscriptionUpsert(user.id, toggled);
-              }}
-              onDeleteRecord={(id) => {
-                const updated = historyRecords.filter((r) => r.id !== id);
-                setHistoryRecords(updated);
-                saveUserHistoryLocal(user.id, updated);
-                void syncTranscriptionDelete(user.id, id);
-              }}
-              onClearAll={() => {
-                setHistoryRecords([]);
-                saveUserHistoryLocal(user.id, []);
-                void syncTranscriptionsClear(user.id);
-              }}
-              onNavigateStudio={() => setActiveScreen('studio')}
-            />
-          )}
-
-          {activeScreen === 'subscription' && (
-            <SubscriptionScreen
-              subscription={subscription}
-              onUpgradePlan={handleUpgradeSubscription}
-              onRestorePurchases={() => {
-                handleUpgradeSubscription('premium', 'yearly');
-              }}
-            />
-          )}
-
-          {activeScreen === 'keyboard-demo' && <KeyboardCompanionModal />}
-
-          {activeScreen === 'settings' && (
-            <SettingsScreen
-              preferences={preferences}
-              onUpdatePreferences={handleUpdatePreferences}
-              user={user}
-              onOpenPrivacyModal={() => setShowOnboarding(true)}
-              onSignOut={handleSignOut}
-              onDeleteAccount={handleDeleteAccount}
-            />
-          )}
-        </main>
-
-        {/* Bottom Nav Tabs */}
-        <BottomNav
-          activeScreen={activeScreen}
-          onSelectScreen={(screen) => {
-            setActiveScreen(screen);
-          }}
-          historyCount={historyRecords.length}
-        />
-
-        {/* Recording Screen Overlay */}
-        <RecordingOverlay
-          isRecording={isRecording}
-          isPaused={isPaused}
-          frequencyData={frequencyData}
-          interimTranscript={interimTranscript}
-          sourceLang={sourceLang}
-          onPauseToggle={handlePauseToggle}
-          onStop={handleStopRecordingAndProcess}
-          onCancel={handleCancelRecording}
-        />
-
-        {/* Processing Neural Overlay */}
-        <ProcessingOverlay
-          isProcessing={isProcessing}
-          mode={currentMode}
-          stepMessage={stepMessage}
-          sourceLang={sourceLang}
-          targetLang={targetLang}
-          onCancel={() => setIsProcessing(false)}
-        />
-
-        {/* Welcome / Privacy Policy Modal */}
-        <OnboardingModal
-          isOpen={showOnboarding}
-          onClose={() => {
-            setShowOnboarding(false);
-          }}
-          onCompleteGuest={() => {
-            setShowOnboarding(false);
-          }}
-          onSignInUser={() => {
-            setShowOnboarding(false);
-          }}
-        />
-
-        {/* Share Modal */}
-        {shareText && (
-          <ShareModal
-            isOpen={!!shareText}
-            onClose={() => setShareText(null)}
-            textToShare={shareText}
-            record={currentRecord}
-          />
-        )}
-          </>
+            </div>
+          </div>
         )}
       </div>
     </div>

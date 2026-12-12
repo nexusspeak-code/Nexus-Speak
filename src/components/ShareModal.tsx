@@ -101,12 +101,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, textToS
         zIndex: 180,
         display: 'flex',
         alignItems: 'flex-end',
+        justifyContent: 'center',
       }}
       onClick={onClose}
     >
       <div
         style={{
           width: '100%',
+          maxWidth: '480px',
           background: 'var(--bg-surface-elevated)',
           borderTopLeftRadius: 'var(--radius-xl)',
           borderTopRightRadius: 'var(--radius-xl)',

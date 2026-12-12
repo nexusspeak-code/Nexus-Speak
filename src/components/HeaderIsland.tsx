@@ -1,29 +1,48 @@
 import React, { useState, useEffect } from 'react';
-import { Wifi, Battery, Sun, Moon, Maximize2, Minimize2, Sparkles, Mic, Download } from 'lucide-react';
-import { UserProfile, SubscriptionState } from '../types';
+import { Wifi, Battery, Sun, Moon, Smartphone, Maximize2, Sparkles, Mic, Download } from 'lucide-react';
+import { ActiveScreen, UserProfile, SubscriptionState } from '../types';
 
 interface HeaderIslandProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  isExpanded: boolean;
-  onToggleExpanded: () => void;
+  isPhonePreview: boolean;
+  onTogglePhonePreview: () => void;
   user: UserProfile;
   subscription: SubscriptionState;
   onOpenSubscription: () => void;
+  activeScreen?: ActiveScreen;
   currentMode?: string;
 }
+
+const SCREEN_TITLES: Record<ActiveScreen, string> = {
+  studio: 'Voice Studio',
+  history: 'Saved Transcripts',
+  'keyboard-demo': 'Floating Bubble & Mobile Companion',
+  subscription: 'Plans & Billing',
+  settings: 'Settings & Preferences',
+};
 
 export const HeaderIsland: React.FC<HeaderIslandProps> = ({
   theme,
   onToggleTheme,
-  isExpanded,
-  onToggleExpanded,
+  isPhonePreview,
+  onTogglePhonePreview,
   subscription,
   onOpenSubscription,
+  activeScreen = 'studio',
 }) => {
   const [timeStr, setTimeStr] = useState('09:41');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [isStandalone, setIsStandalone] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1200
+  );
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     // Check if running as standalone PWA or native APK
@@ -67,20 +86,51 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
     }
   };
 
-  const isMobile = typeof window !== 'undefined' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768);
+  const isMobileViewport =
+    typeof window !== 'undefined' &&
+    (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || viewportWidth < 860);
+  const isDesktopWebMode = !isMobileViewport && !isPhonePreview;
 
   return (
-    <header className="phone-island-bar" style={{ padding: isMobile ? '8px 14px' : '10px 20px', minHeight: '44px' }}>
-      {/* Left Section: Time on desktop, or Branding on mobile */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        {!isMobile ? (
+    <header
+      className={`phone-island-bar ${isDesktopWebMode ? 'desktop-header-bar' : ''}`}
+      style={{ padding: isMobileViewport ? '8px 14px' : isDesktopWebMode ? '12px 28px' : '10px 20px', minHeight: isDesktopWebMode ? '58px' : '44px' }}
+    >
+      {/* Left Section: Desktop page title, Phone preview clock, or Mobile logo */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {isDesktopWebMode ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <h1 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
+              {SCREEN_TITLES[activeScreen] || 'Voice Studio'}
+            </h1>
+            <button
+              onClick={onTogglePhonePreview}
+              title="Preview in Mobile Phone Frame"
+              style={{
+                color: 'var(--text-muted)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '4px 8px',
+                borderRadius: 'var(--radius-full)',
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-muted)',
+                fontSize: '11px',
+                fontWeight: 600,
+              }}
+            >
+              <Smartphone size={12} />
+              <span>Phone View</span>
+            </button>
+          </div>
+        ) : !isMobileViewport ? (
           <>
             <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)', letterSpacing: '0.02em' }}>
               {timeStr}
             </span>
             <button
-              onClick={onToggleExpanded}
-              title={isExpanded ? 'Switch to Phone Frame' : 'Expand to Full Width'}
+              onClick={onTogglePhonePreview}
+              title="Back to Full-Screen Desktop Web App"
               style={{
                 color: 'var(--text-muted)',
                 display: 'flex',
@@ -88,12 +138,11 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
                 padding: '2px',
               }}
             >
-              {isExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              <Maximize2 size={13} />
             </button>
           </>
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {/* Transparent glowing clean logo */}
             <div
               style={{
                 width: '26px',
@@ -117,8 +166,8 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
         )}
       </div>
 
-      {/* Center Dynamic Notch (Visible on Desktop / Tablet for phone chassis feel) */}
-      {!isMobile && (
+      {/* Center Dynamic Notch (Only shown when Phone Preview mode is active on desktop) */}
+      {!isMobileViewport && isPhonePreview && (
         <div className="island-notch" style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '4px 14px' }}>
           <div
             style={{
@@ -223,8 +272,8 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
           {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>
 
-        {/* Simulated status icons only on desktop chassis view */}
-        {!isMobile && (
+        {/* Simulated status icons only when Phone Preview mode is active on desktop */}
+        {!isMobileViewport && isPhonePreview && (
           <>
             <Wifi size={13} style={{ color: 'var(--text-muted)' }} />
             <Battery size={14} style={{ color: 'var(--text-muted)' }} />
