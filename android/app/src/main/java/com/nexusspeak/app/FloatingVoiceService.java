@@ -74,20 +74,20 @@ public class FloatingVoiceService extends Service {
     private final String[] targetCodes = {"en", "ta", "en", "en", "en", "en", "en"};
 
     // Widget UI elements
-    private TextView tvStatus;
     private TextView tvSpoken;
     private TextView tvTranslated;
-    private TextView tvSourceLabel;
-    private TextView tvTargetLabel;
-    private TextView tvOriginalLabel;
-    private TextView tvTranslatedLabel;
-    private TextView tvAutoCopyBadge;
+    private TextView tvLangPill;
+    private TextView tvTonePill;
     private TextView fwModeTranscribe, fwModeTranslate, fwModeRewrite;
-    private TextView chipNatural, chipProfessional, chipFriendly, chipFormal, chipConcise;
-    private Button btnCopy;
+    private TextView btnCopy;
     private FrameLayout btnMic;
     private ImageView imgMicIcon;
-    private View[] waveBars;
+
+    private final String[] langShortLabels = {"TA➔EN", "EN➔TA", "KN➔EN", "HI➔EN", "TE➔EN", "ML➔EN", "ES➔EN"};
+    private final String[] srcShortLabels = {"TA", "EN", "KN", "HI", "TE", "ML", "ES"};
+    private final String[] toneKeys = {"natural", "professional", "friendly", "formal", "concise"};
+    private final String[] toneShortLabels = {"✨Nat", "💼Prof", "😊Frnd", "🏛️Frml", "⚡Conc"};
+    private int currentToneIndex = 0;
 
     private String rawTranslatedText = "";
     private String currentMode = "translate"; // transcribe | translate | rewrite
@@ -169,7 +169,7 @@ public class FloatingVoiceService extends Service {
 
     private void initBackdropView() {
         FrameLayout backdrop = new FrameLayout(this);
-        backdrop.setBackgroundColor(0x38000000);
+        backdrop.setBackgroundColor(0x1F000000);
         backdrop.setOnClickListener(v -> hideWidgetView());
         outsideBackdropView = backdrop;
 
@@ -364,8 +364,8 @@ public class FloatingVoiceService extends Service {
         LayoutInflater inflater = LayoutInflater.from(this);
         widgetView = inflater.inflate(R.layout.layout_floating_widget, null);
 
-        int maxWidgetPx = dpToPx(356);
-        int widgetWidth = screenWidth > 0 ? Math.min((int) (screenWidth * 0.92f), maxWidgetPx) : maxWidgetPx;
+        int maxWidgetPx = dpToPx(368);
+        int widgetWidth = screenWidth > 0 ? Math.min((int) (screenWidth * 0.94f), maxWidgetPx) : maxWidgetPx;
 
         widgetParams = new WindowManager.LayoutParams(
                 widgetWidth,
@@ -375,38 +375,22 @@ public class FloatingVoiceService extends Service {
                 PixelFormat.TRANSLUCENT
         );
 
-        // Dock card cleanly right beneath the Messenger Chat Head icon at top-center
+        // Dock compact card right beneath the top-right Messenger Chat Head icon
         widgetParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        widgetParams.y = dpToPx(106);
+        widgetParams.y = dpToPx(78);
 
-        // UI elements
-        tvStatus = widgetView.findViewById(R.id.tv_widget_status);
+        // Compact UI elements
         tvSpoken = widgetView.findViewById(R.id.tv_spoken_text);
         tvTranslated = widgetView.findViewById(R.id.tv_translated_text);
-        tvSourceLabel = widgetView.findViewById(R.id.tv_source_lang_label);
-        tvTargetLabel = widgetView.findViewById(R.id.tv_target_lang_label);
-        tvOriginalLabel = widgetView.findViewById(R.id.tv_original_label);
-        tvTranslatedLabel = widgetView.findViewById(R.id.tv_translated_label);
-        tvAutoCopyBadge = widgetView.findViewById(R.id.tv_auto_copy_badge);
+        tvLangPill = widgetView.findViewById(R.id.tv_lang_pill);
+        tvTonePill = widgetView.findViewById(R.id.tv_tone_pill);
         btnMic = widgetView.findViewById(R.id.btn_floating_mic);
         imgMicIcon = widgetView.findViewById(R.id.img_widget_mic_icon);
-
-        // Waveform bars
-        waveBars = new View[]{
-                widgetView.findViewById(R.id.wave_bar_1),
-                widgetView.findViewById(R.id.wave_bar_2),
-                widgetView.findViewById(R.id.wave_bar_3),
-                widgetView.findViewById(R.id.wave_bar_4),
-                widgetView.findViewById(R.id.wave_bar_5),
-                widgetView.findViewById(R.id.wave_bar_6),
-                widgetView.findViewById(R.id.wave_bar_7)
-        };
 
         ImageButton btnMinimize = widgetView.findViewById(R.id.btn_minimize);
         ImageButton btnShare = widgetView.findViewById(R.id.btn_share_whatsapp);
         btnCopy = widgetView.findViewById(R.id.btn_copy_translation);
-        Button btnClear = widgetView.findViewById(R.id.btn_clear_text);
-        LinearLayout layoutLang = widgetView.findViewById(R.id.layout_lang_capsule);
+        TextView btnClear = widgetView.findViewById(R.id.btn_clear_text);
 
         // Mode switcher pills (Transcribe | Translate | Rewrite)
         fwModeTranscribe = widgetView.findViewById(R.id.fw_mode_transcribe);
@@ -416,46 +400,33 @@ public class FloatingVoiceService extends Service {
         fwModeTranslate.setOnClickListener(v -> setFloatingMode("translate"));
         fwModeRewrite.setOnClickListener(v -> setFloatingMode("rewrite"));
 
-        // Tone chips
-        chipNatural = widgetView.findViewById(R.id.chip_tone_natural);
-        chipProfessional = widgetView.findViewById(R.id.chip_tone_professional);
-        chipFriendly = widgetView.findViewById(R.id.chip_tone_friendly);
-        chipFormal = widgetView.findViewById(R.id.chip_tone_formal);
-        chipConcise = widgetView.findViewById(R.id.chip_tone_concise);
-
-        // Language switcher toggle
+        // Language switcher pill
         updateLangLabels();
-        layoutLang.setOnClickListener(v -> {
+        tvLangPill.setOnClickListener(v -> {
             currentLangIndex = (currentLangIndex + 1) % langLabels.length;
             updateLangLabels();
             vibratePhone(25);
-            Toast.makeText(this, "Language: " + langLabels[currentLangIndex], Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, langLabels[currentLangIndex], Toast.LENGTH_SHORT).show();
         });
 
-        // Tone Selector
-        chipNatural.setOnClickListener(v -> setTone("natural"));
-        chipProfessional.setOnClickListener(v -> setTone("professional"));
-        chipFriendly.setOnClickListener(v -> setTone("friendly"));
-        chipFormal.setOnClickListener(v -> setTone("formal"));
-        chipConcise.setOnClickListener(v -> setTone("concise"));
+        // Tone Cycle Pill (Natural -> Professional -> Friendly -> Formal -> Concise)
+        tvTonePill.setOnClickListener(v -> {
+            currentToneIndex = (currentToneIndex + 1) % toneKeys.length;
+            setTone(toneKeys[currentToneIndex]);
+            vibratePhone(20);
+        });
 
         // Mic Button
         btnMic.setOnClickListener(v -> toggleListening());
 
-        if (tvAutoCopyBadge != null) {
-            tvAutoCopyBadge.setText("AUTO-COPY ON");
-            tvAutoCopyBadge.setTextColor(0xFFA7F3D0);
-        }
-
-        // Copy Button (Copies & Auto-Minimizes so WhatsApp/target app is immediately open)
-        btnCopy.setText("📋 Copy & Paste in App");
+        // Copy Button (Copies & minimizes cleanly)
         btnCopy.setOnClickListener(v -> {
             String textToCopy = tvTranslated.getText().toString();
-            if (textToCopy.isEmpty() || textToCopy.startsWith("Translated") || textToCopy.startsWith("Waiting for")) {
+            if (textToCopy.isEmpty() || textToCopy.startsWith("Output appears") || textToCopy.startsWith("Waiting for")) {
                 textToCopy = tvSpoken.getText().toString();
             }
 
-            if (!textToCopy.isEmpty() && !textToCopy.startsWith("Speak now") && !textToCopy.startsWith("Listening")) {
+            if (!textToCopy.isEmpty() && !textToCopy.startsWith("Tap mic") && !textToCopy.startsWith("Listening")) {
                 copyToClipboard(textToCopy);
                 vibratePhone(40);
                 Toast.makeText(FloatingVoiceService.this, "✓ Copied! Paste into your app", Toast.LENGTH_SHORT).show();
@@ -471,7 +442,7 @@ public class FloatingVoiceService extends Service {
         // Share to WhatsApp Button
         btnShare.setOnClickListener(v -> {
             String textToShare = tvTranslated.getText().toString();
-            if (!textToShare.isEmpty() && !textToShare.startsWith("Translated English")) {
+            if (!textToShare.isEmpty() && !textToShare.startsWith("Output appears") && !textToShare.startsWith("Waiting for")) {
                 shareToWhatsApp(textToShare);
             } else {
                 Toast.makeText(FloatingVoiceService.this, "Speak a message before sharing", Toast.LENGTH_SHORT).show();
@@ -481,9 +452,8 @@ public class FloatingVoiceService extends Service {
         // Retry / Clear Button
         btnClear.setOnClickListener(v -> {
             rawTranslatedText = "";
-            tvSpoken.setText("Speak now to see real-time transcription...");
-            tvTranslated.setText("Translated English text will appear here");
-            tvStatus.setText("Tap mic to speak");
+            tvSpoken.setText("Tap mic to speak...");
+            tvTranslated.setText("Output appears here (auto-copied)");
             resetWaveform();
         });
 
@@ -492,71 +462,40 @@ public class FloatingVoiceService extends Service {
     }
 
     private void updateLangLabels() {
-        String src;
-        String tgt;
-        String origTag;
-        if (currentLangIndex == 0) {
-            src = "🇮🇳 தமிழ் (Tamil)"; tgt = "🇬🇧 English"; origTag = "தமிழ்";
-        } else if (currentLangIndex == 1) {
-            src = "🇬🇧 English"; tgt = "🇮🇳 தமிழ் (Tamil)"; origTag = "ENGLISH";
-        } else if (currentLangIndex == 2) {
-            src = "🇮🇳 ಕನ್ನಡ (Kannada)"; tgt = "🇬🇧 English"; origTag = "ಕನ್ನಡ";
-        } else if (currentLangIndex == 3) {
-            src = "🇮🇳 हिंदी (Hindi)"; tgt = "🇬🇧 English"; origTag = "हिंदी";
-        } else if (currentLangIndex == 4) {
-            src = "🇮🇳 తెలుగు (Telugu)"; tgt = "🇬🇧 English"; origTag = "తెలుగు";
-        } else if (currentLangIndex == 5) {
-            src = "🇮🇳 മലയാളം (Malayalam)"; tgt = "🇬🇧 English"; origTag = "മലയാളം";
-        } else {
-            src = "🇪🇸 Español (Spanish)"; tgt = "🇬🇧 English"; origTag = "ESPAÑOL";
-        }
-
-        tvSourceLabel.setText(src);
+        if (tvLangPill == null) return;
         if ("transcribe".equals(currentMode)) {
-            tvTargetLabel.setText("Same Language");
-            if (tvTranslatedLabel != null) tvTranslatedLabel.setText("TRANSCRIBED OUTPUT (" + origTag + ")");
+            tvLangPill.setText(srcShortLabels[currentLangIndex]);
         } else {
-            tvTargetLabel.setText(tgt);
-            String outTag = "en".equals(targetCodes[currentLangIndex]) ? "EN" : "தமிழ்";
-            String modeTag = "rewrite".equals(currentMode) ? "AI REWRITE" : "READY TO PASTE";
-            if (tvTranslatedLabel != null) tvTranslatedLabel.setText(modeTag + " (" + outTag + ")");
+            tvLangPill.setText(langShortLabels[currentLangIndex]);
         }
-        if (tvOriginalLabel != null) tvOriginalLabel.setText("ORIGINAL SPEECH (" + origTag + ")");
     }
 
     private void setFloatingMode(String mode) {
         currentMode = mode;
-        stylePill(fwModeTranscribe, "transcribe".equals(mode), false);
-        stylePill(fwModeTranslate, "translate".equals(mode), false);
-        stylePill(fwModeRewrite, "rewrite".equals(mode), false);
+        styleModePill(fwModeTranscribe, "transcribe".equals(mode));
+        styleModePill(fwModeTranslate, "translate".equals(mode));
+        styleModePill(fwModeRewrite, "rewrite".equals(mode));
         updateLangLabels();
     }
 
     private void setTone(String tone) {
         currentTone = tone;
-        stylePill(chipNatural, "natural".equals(tone), true);
-        stylePill(chipProfessional, "professional".equals(tone), true);
-        stylePill(chipFriendly, "friendly".equals(tone), true);
-        stylePill(chipFormal, "formal".equals(tone), true);
-        stylePill(chipConcise, "concise".equals(tone), true);
-
+        if (tvTonePill != null) {
+            tvTonePill.setText(toneShortLabels[currentToneIndex]);
+        }
         if (!rawTranslatedText.isEmpty()) {
             applyToneToText(rawTranslatedText);
             copyToClipboard(tvTranslated.getText().toString());
         }
     }
 
-    private void stylePill(TextView tv, boolean active, boolean isChip) {
+    private void styleModePill(TextView tv, boolean active) {
         if (tv == null) return;
         if (active) {
             tv.setBackgroundResource(R.drawable.bg_action_gradient);
             tv.setTextColor(0xFFFFFFFF);
         } else {
-            if (isChip) {
-                tv.setBackgroundResource(R.drawable.bg_chip_tone);
-            } else {
-                tv.setBackground(null);
-            }
+            tv.setBackground(null);
             tv.setTextColor(0xFF94A3B8);
         }
     }
@@ -571,7 +510,7 @@ public class FloatingVoiceService extends Service {
     private void toggleListening() {
         if (speechHelper.isCurrentlyListening()) {
             speechHelper.stopListening();
-            tvStatus.setText("⏳ Processing speech...");
+            tvSpoken.setText("⏳ Processing speech...");
             resetWaveform();
             return;
         }
@@ -579,19 +518,16 @@ public class FloatingVoiceService extends Service {
         String sourceLang = sourceCodes[currentLangIndex];
         String targetLang = targetCodes[currentLangIndex];
 
-        tvStatus.setText("⏳ Connecting mic...");
-        tvSpoken.setText("Listening...");
-        tvTranslated.setText("Waiting for speech to finish...");
+        tvSpoken.setText("⏳ Connecting mic...");
+        tvTranslated.setText("Waiting for speech...");
 
         SpeechRecognitionHelper.SpeechCallback callback = new SpeechRecognitionHelper.SpeechCallback() {
             @Override
             public void onSpeechStart() {
                 vibratePhone(25);
-                if (speechHelper.isUsingDirectRecorder()) {
-                    tvStatus.setText("🔴 Recording! Tap Mic again when done");
-                } else {
-                    tvStatus.setText("🎙️ Mic Ready! Speak now...");
-                }
+                tvSpoken.setText(speechHelper.isUsingDirectRecorder()
+                        ? "🔴 Recording... Tap Mic to stop"
+                        : "🎙️ Listening... Speak now");
             }
 
             @Override
@@ -602,7 +538,7 @@ public class FloatingVoiceService extends Service {
             @Override
             public void onSpeechComplete(String finalText) {
                 tvSpoken.setText(finalText);
-                tvStatus.setText("transcribe".equals(currentMode) ? "Polishing speech..." : "Translating speech...");
+                tvTranslated.setText("transcribe".equals(currentMode) ? "Polishing..." : "Translating...");
                 resetWaveform();
 
                 TranslationHelper.processSpeech(
@@ -616,7 +552,6 @@ public class FloatingVoiceService extends Service {
                             public void onSuccess(String coreText, String polishedText) {
                                 rawTranslatedText = coreText;
                                 tvTranslated.setText(polishedText);
-                                tvStatus.setText("✓ Ready! Auto-copied to clipboard.");
                                 copyToClipboard(polishedText);
                                 vibratePhone(45);
                                 Toast.makeText(FloatingVoiceService.this, "✓ Copied! Ready to paste", Toast.LENGTH_SHORT).show();
@@ -626,7 +561,6 @@ public class FloatingVoiceService extends Service {
                             public void onError(String fallbackCore, String error) {
                                 rawTranslatedText = fallbackCore;
                                 tvTranslated.setText(fallbackCore);
-                                tvStatus.setText("Direct speech copied.");
                                 copyToClipboard(fallbackCore);
                             }
                         }
@@ -636,12 +570,11 @@ public class FloatingVoiceService extends Service {
             @Override
             public void onSpeechError(String error) {
                 resetWaveform();
-                // If OS SpeechRecognizer fails over WhatsApp, automatically switch to Direct Mic Mode for next tap
                 if (!preferDirectMic && error != null && (error.contains("No speech") || error.contains("Client") || error.contains("Audio"))) {
                     preferDirectMic = true;
-                    tvStatus.setText("Switched to Direct Mic! Tap Mic to speak, tap again to stop.");
+                    tvSpoken.setText("Direct Mic ready — tap Mic to speak!");
                 } else {
-                    tvStatus.setText(error);
+                    tvSpoken.setText(error != null ? error : "Tap mic to try again");
                 }
             }
 
@@ -659,28 +592,16 @@ public class FloatingVoiceService extends Service {
     }
 
     private void animateWaveform(float rmsdB) {
-        float normalized = Math.max(0, Math.min(10, rmsdB));
-        int baseHeight = 12;
-        int maxExtra = 26;
-
-        for (int i = 0; i < waveBars.length; i++) {
-            if (waveBars[i] != null) {
-                float multiplier = (float) Math.sin((i + 1) * 0.8f);
-                int h = (int) (baseHeight + (normalized / 10f) * maxExtra * Math.abs(multiplier));
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) waveBars[i].getLayoutParams();
-                lp.height = Math.max(6, h);
-                waveBars[i].setLayoutParams(lp);
-            }
-        }
+        if (btnMic == null) return;
+        float normalized = Math.max(0f, Math.min(10f, rmsdB));
+        float scale = 1.0f + (normalized / 10f) * 0.16f;
+        btnMic.setScaleX(scale);
+        btnMic.setScaleY(scale);
     }
 
     private void resetWaveform() {
-        for (View bar : waveBars) {
-            if (bar != null) {
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bar.getLayoutParams();
-                lp.height = 10;
-                bar.setLayoutParams(lp);
-            }
+        if (btnMic != null) {
+            btnMic.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).start();
         }
     }
 
@@ -728,12 +649,12 @@ public class FloatingVoiceService extends Service {
             if (outsideBackdropView != null && outsideBackdropView.getWindowToken() == null) {
                 windowManager.addView(outsideBackdropView, backdropParams);
             }
-            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(60);
-            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(60);
-            int dockedBubbleY = dpToPx(38);
-            int dockedBubbleX = Math.max(0, (screenWidth - bw) / 2);
+            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(56);
+            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(56);
+            int dockedBubbleY = dpToPx(12);
+            int dockedBubbleX = Math.max(0, screenWidth - bw - dpToPx(12));
 
-            widgetParams.y = dockedBubbleY + bh + dpToPx(8);
+            widgetParams.y = dockedBubbleY + bh + dpToPx(6);
             if (widgetView != null && widgetView.getWindowToken() == null) {
                 windowManager.addView(widgetView, widgetParams);
             }
