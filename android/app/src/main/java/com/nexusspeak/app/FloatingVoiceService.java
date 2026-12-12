@@ -86,7 +86,7 @@ public class FloatingVoiceService extends Service {
     private final String[] langShortLabels = {"TA➔EN", "EN➔TA", "KN➔EN", "HI➔EN", "TE➔EN", "ML➔EN", "ES➔EN"};
     private final String[] srcShortLabels = {"TA", "EN", "KN", "HI", "TE", "ML", "ES"};
     private final String[] toneKeys = {"natural", "professional", "friendly", "formal", "concise"};
-    private final String[] toneShortLabels = {"✨Nat", "💼Prof", "😊Frnd", "🏛️Frml", "⚡Conc"};
+    private final String[] toneShortLabels = {"✨ Nat ⌄", "💼 Prof ⌄", "😊 Frnd ⌄", "🏛️ Frml ⌄", "⚡ Conc ⌄"};
     private int currentToneIndex = 0;
 
     private String rawTranslatedText = "";
@@ -393,11 +393,9 @@ public class FloatingVoiceService extends Service {
         widgetParams.x = Math.max(0, (screenWidth - widgetWidth) / 2);
         widgetParams.y = dpToPx(78);
 
-        // Allow dragging the compact popup card anywhere (via top drag bar, output box, or card body)
-        View dragHandleArea = widgetView.findViewById(R.id.drag_handle_area);
+        // Allow dragging the neon pill popup card anywhere (via output box or card body)
         View outputBox = widgetView.findViewById(R.id.layout_output_box);
         attachPopupDragListener(widgetView);
-        attachPopupDragListener(dragHandleArea);
         attachPopupDragListener(outputBox);
 
         // Compact UI elements
@@ -482,7 +480,7 @@ public class FloatingVoiceService extends Service {
         btnClear.setOnClickListener(v -> {
             rawTranslatedText = "";
             tvSpoken.setText("Tap mic to speak...");
-            tvTranslated.setText("Output appears here (auto-copied)");
+            tvTranslated.setText("Output appears here");
             resetWaveform();
         });
 
@@ -576,11 +574,11 @@ public class FloatingVoiceService extends Service {
     private void styleModePill(TextView tv, boolean active) {
         if (tv == null) return;
         if (active) {
-            tv.setBackgroundResource(R.drawable.bg_action_gradient);
+            tv.setBackgroundResource(R.drawable.bg_mode_pill_blue);
             tv.setTextColor(0xFFFFFFFF);
         } else {
             tv.setBackground(null);
-            tv.setTextColor(0xFF94A3B8);
+            tv.setTextColor(0xFFCBD5E1);
         }
     }
 

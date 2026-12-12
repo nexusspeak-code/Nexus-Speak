@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Wifi, Battery, Sun, Moon, Smartphone, Maximize2, Sparkles, Mic, Download } from 'lucide-react';
+import { Wifi, Battery, Sun, Moon, Smartphone, Maximize2, Sparkles, Download } from 'lucide-react';
 import { ActiveScreen, UserProfile, SubscriptionState } from '../types';
 
 interface HeaderIslandProps {
@@ -143,22 +143,18 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
           </>
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div
+            <img
+              src="./logo.png"
+              alt="Nexus Speak"
               style={{
-                width: '26px',
-                height: '26px',
+                width: '28px',
+                height: '28px',
                 borderRadius: '8px',
-                background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.25) 0%, rgba(139, 92, 246, 0.3) 100%)',
-                border: '1px solid rgba(99, 102, 241, 0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#6366F1',
-                boxShadow: '0 0 12px rgba(99, 102, 241, 0.3)',
+                objectFit: 'cover',
+                boxShadow: '0 2px 10px rgba(99, 102, 241, 0.3)',
+                flexShrink: 0,
               }}
-            >
-              <Mic size={14} strokeWidth={2.4} />
-            </div>
+            />
             <span style={{ fontWeight: 800, fontSize: '14px', letterSpacing: '-0.01em', color: 'var(--text-primary)' }}>
               Nexus Speak
             </span>
@@ -169,22 +165,17 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
       {/* Center Dynamic Notch (Only shown when Phone Preview mode is active on desktop) */}
       {!isMobileViewport && isPhonePreview && (
         <div className="island-notch" style={{ display: 'flex', alignItems: 'center', gap: '7px', padding: '4px 14px' }}>
-          <div
+          <img
+            src="./logo.png"
+            alt="Nexus Speak"
             style={{
               width: '18px',
               height: '18px',
               borderRadius: '5px',
-              background: 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 50%, #EC4899 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#FFFFFF',
-              boxShadow: '0 0 10px rgba(99, 102, 241, 0.45)',
+              objectFit: 'cover',
               flexShrink: 0,
             }}
-          >
-            <Mic size={11} strokeWidth={2.6} />
-          </div>
+          />
           <span
             style={{
               fontWeight: 700,

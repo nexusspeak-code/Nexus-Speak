@@ -29,9 +29,18 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     <aside className="desktop-sidebar">
       {/* Brand Lockup */}
       <div className="sidebar-brand">
-        <div className="sidebar-brand-icon">
-          <Mic size={19} strokeWidth={2.4} />
-        </div>
+        <img
+          src="./logo.png"
+          alt="Nexus Speak"
+          style={{
+            width: '38px',
+            height: '38px',
+            borderRadius: '10px',
+            objectFit: 'cover',
+            boxShadow: '0 4px 14px rgba(99, 102, 241, 0.3)',
+            flexShrink: 0,
+          }}
+        />
         <div>
           <div style={{ fontWeight: 800, fontSize: '16px', letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
             Nexus Speak

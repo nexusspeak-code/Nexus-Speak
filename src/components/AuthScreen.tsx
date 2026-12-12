@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Mic,
   Mail,
   Lock,
   User,
@@ -202,22 +201,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         style={{ padding: '12px 18px', flexShrink: 0 }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div
+          <img
+            src="./logo.png"
+            alt="Nexus Speak"
             style={{
-              width: '32px',
-              height: '32px',
+              width: '34px',
+              height: '34px',
               borderRadius: '10px',
-              background: 'var(--grad-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#ffffff',
-              boxShadow: '0 4px 12px rgba(99, 102, 241, 0.4)',
+              objectFit: 'cover',
+              boxShadow: '0 4px 12px rgba(99, 102, 241, 0.35)',
               flexShrink: 0,
             }}
-          >
-            <Mic size={16} strokeWidth={2.5} />
-          </div>
+          />
           <div>
             <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--text-primary)', lineHeight: 1.15 }}>
               Nexus Speak

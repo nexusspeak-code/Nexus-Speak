@@ -482,21 +482,17 @@ export const App: React.FC = () => {
               padding: '24px',
             }}
           >
-            <div
+            <img
+              src="./logo.png"
+              alt="Nexus Speak"
               style={{
-                width: '54px',
-                height: '54px',
+                width: '58px',
+                height: '58px',
                 borderRadius: '16px',
-                background: 'var(--grad-primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#ffffff',
+                objectFit: 'cover',
                 boxShadow: 'var(--shadow-glow)',
               }}
-            >
-              <span style={{ fontSize: '24px' }}>🎙️</span>
-            </div>
+            />
             <div style={{ fontWeight: 800, fontSize: '18px', color: 'var(--text-primary)' }}>
               Nexus Speak
             </div>
