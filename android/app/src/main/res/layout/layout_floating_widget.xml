@@ -6,8 +6,24 @@
     android:orientation="vertical"
     android:background="@drawable/bg_floating_window_superflow"
     android:paddingHorizontal="10dp"
-    android:paddingVertical="9dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="9dp"
     android:elevation="20dp">
+
+    <!-- Drag Handle Bar (Grab here or text box or bubble to move popup anywhere) -->
+    <FrameLayout
+        android:id="@+id/drag_handle_area"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="2dp"
+        android:paddingBottom="6dp">
+
+        <View
+            android:layout_width="42dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:background="#64748B" />
+    </FrameLayout>
 
     <!-- Row 1: Mode Switcher (Transcribe | Translate | Rewrite) + Lang + Tone + Close -->
     <LinearLayout
@@ -130,8 +146,9 @@
                 android:contentDescription="Tap to speak" />
         </FrameLayout>
 
-        <!-- Single Compact Unified Output Box -->
+        <!-- Single Compact Unified Output Box (Also draggable) -->
         <LinearLayout
+            android:id="@+id/layout_output_box"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"

@@ -207,17 +207,17 @@ public class FloatingVoiceService extends Service {
 
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
         bubbleParams.x = 18;
-        bubbleParams.y = Math.max(dpToPx(48), screenHeight / 3);
+        bubbleParams.y = Math.max(dpToPx(64), screenHeight / 2);
         savedBubbleX = bubbleParams.x;
         savedBubbleY = bubbleParams.y;
 
         // Facebook Messenger Chat Head: Drag + Bottom 'X' Dismiss + Click Icon to Toggle Open/Close
         bubbleView.setOnTouchListener(new View.OnTouchListener() {
-            private int initialX, initialY;
+            private int initialX, initialY, initialWidgetX, initialWidgetY;
             private float initialTouchX, initialTouchY;
             private boolean isDragging = false;
             private boolean hasEnteredDismissZone = false;
-            private static final int CLICK_THRESHOLD = 16;
+            private static final int CLICK_THRESHOLD = 14;
 
             @Override
             public boolean onTouch(View v, MotionEvent event) {
@@ -225,6 +225,8 @@ public class FloatingVoiceService extends Service {
                     case MotionEvent.ACTION_DOWN:
                         initialX = bubbleParams.x;
                         initialY = bubbleParams.y;
+                        initialWidgetX = widgetParams != null ? widgetParams.x : 0;
+                        initialWidgetY = widgetParams != null ? widgetParams.y : 0;
                         initialTouchX = event.getRawX();
                         initialTouchY = event.getRawY();
                         isDragging = false;
@@ -232,24 +234,34 @@ public class FloatingVoiceService extends Service {
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
-                        if (isWidgetOpen) {
-                            return true;
-                        }
                         float dx = event.getRawX() - initialTouchX;
                         float dy = event.getRawY() - initialTouchY;
                         if (!isDragging && (Math.abs(dx) > CLICK_THRESHOLD || Math.abs(dy) > CLICK_THRESHOLD)) {
                             isDragging = true;
-                            showDismissZone();
+                            if (!isWidgetOpen) {
+                                showDismissZone();
+                            }
                         }
                         if (isDragging) {
-                            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(60);
-                            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(60);
+                            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(52);
+                            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(52);
                             int maxX = Math.max(0, screenWidth - bw);
                             int maxY = Math.max(0, screenHeight - bh);
                             bubbleParams.x = Math.max(0, Math.min(maxX, initialX + (int) dx));
                             bubbleParams.y = Math.max(0, Math.min(maxY, initialY + (int) dy));
                             if (bubbleView.getWindowToken() != null) {
                                 windowManager.updateViewLayout(bubbleView, bubbleParams);
+                            }
+
+                            if (isWidgetOpen && widgetView != null && widgetView.getWindowToken() != null) {
+                                // Move the open popup smoothly along with the Chat Head bubble!
+                                int w = widgetView.getWidth() > 0 ? widgetView.getWidth() : dpToPx(340);
+                                int h = widgetView.getHeight() > 0 ? widgetView.getHeight() : dpToPx(116);
+                                widgetParams.x = Math.max(0, Math.min(Math.max(0, screenWidth - w), initialWidgetX + (int) dx));
+                                widgetParams.y = Math.max(dpToPx(8), Math.min(Math.max(dpToPx(8), screenHeight - h - dpToPx(16)), initialWidgetY + (int) dy));
+                                windowManager.updateViewLayout(widgetView, widgetParams);
+                                savedBubbleY = bubbleParams.y;
+                                return true;
                             }
 
                             float bubbleCenterX = bubbleParams.x + bw / 2f;
@@ -274,8 +286,9 @@ public class FloatingVoiceService extends Service {
                     case MotionEvent.ACTION_CANCEL:
                         hideDismissZone();
                         if (isWidgetOpen) {
-                            // Clicking docked Messenger Chat Head closes the popup cleanly
-                            hideWidgetView();
+                            if (!isDragging) {
+                                hideWidgetView();
+                            }
                             return true;
                         }
                         if (!isDragging) {
@@ -380,43 +393,12 @@ public class FloatingVoiceService extends Service {
         widgetParams.x = Math.max(0, (screenWidth - widgetWidth) / 2);
         widgetParams.y = dpToPx(78);
 
-        // Allow dragging the compact popup card anywhere on screen (top, middle, or bottom)
-        widgetView.setOnTouchListener(new View.OnTouchListener() {
-            private int startX, startY;
-            private float touchX, touchY;
-            private boolean draggingCard = false;
-
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                switch (event.getAction()) {
-                    case MotionEvent.ACTION_DOWN:
-                        startX = widgetParams.x;
-                        startY = widgetParams.y;
-                        touchX = event.getRawX();
-                        touchY = event.getRawY();
-                        draggingCard = false;
-                        return true;
-
-                    case MotionEvent.ACTION_MOVE:
-                        float dx = event.getRawX() - touchX;
-                        float dy = event.getRawY() - touchY;
-                        if (!draggingCard && (Math.abs(dx) > 14 || Math.abs(dy) > 14)) {
-                            draggingCard = true;
-                        }
-                        if (draggingCard) {
-                            int w = widgetView.getWidth() > 0 ? widgetView.getWidth() : dpToPx(340);
-                            int h = widgetView.getHeight() > 0 ? widgetView.getHeight() : dpToPx(110);
-                            widgetParams.x = Math.max(0, Math.min(Math.max(0, screenWidth - w), startX + (int) dx));
-                            widgetParams.y = Math.max(dpToPx(8), Math.min(Math.max(dpToPx(8), screenHeight - h - dpToPx(16)), startY + (int) dy));
-                            if (widgetView.getWindowToken() != null && windowManager != null) {
-                                windowManager.updateViewLayout(widgetView, widgetParams);
-                            }
-                        }
-                        return true;
-                }
-                return false;
-            }
-        });
+        // Allow dragging the compact popup card anywhere (via top drag bar, output box, or card body)
+        View dragHandleArea = widgetView.findViewById(R.id.drag_handle_area);
+        View outputBox = widgetView.findViewById(R.id.layout_output_box);
+        attachPopupDragListener(widgetView);
+        attachPopupDragListener(dragHandleArea);
+        attachPopupDragListener(outputBox);
 
         // Compact UI elements
         tvSpoken = widgetView.findViewById(R.id.tv_spoken_text);
@@ -506,6 +488,61 @@ public class FloatingVoiceService extends Service {
 
         // Minimize Button
         btnMinimize.setOnClickListener(v -> hideWidgetView());
+    }
+
+    private void attachPopupDragListener(View target) {
+        if (target == null) return;
+        target.setOnTouchListener(new View.OnTouchListener() {
+            private int startWidgetX, startWidgetY, startBubbleX, startBubbleY;
+            private float touchX, touchY;
+            private boolean draggingCard = false;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startWidgetX = widgetParams.x;
+                        startWidgetY = widgetParams.y;
+                        startBubbleX = bubbleParams.x;
+                        startBubbleY = bubbleParams.y;
+                        touchX = event.getRawX();
+                        touchY = event.getRawY();
+                        draggingCard = false;
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - touchX;
+                        float dy = event.getRawY() - touchY;
+                        if (!draggingCard && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+                            draggingCard = true;
+                        }
+                        if (draggingCard) {
+                            int w = widgetView.getWidth() > 0 ? widgetView.getWidth() : dpToPx(340);
+                            int h = widgetView.getHeight() > 0 ? widgetView.getHeight() : dpToPx(116);
+                            int newWX = Math.max(0, Math.min(Math.max(0, screenWidth - w), startWidgetX + (int) dx));
+                            int newWY = Math.max(dpToPx(8), Math.min(Math.max(dpToPx(8), screenHeight - h - dpToPx(16)), startWidgetY + (int) dy));
+                            int appliedDx = newWX - startWidgetX;
+                            int appliedDy = newWY - startWidgetY;
+                            widgetParams.x = newWX;
+                            widgetParams.y = newWY;
+                            if (widgetView.getWindowToken() != null && windowManager != null) {
+                                windowManager.updateViewLayout(widgetView, widgetParams);
+                            }
+
+                            if (bubbleView != null && bubbleView.getWindowToken() != null) {
+                                int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(52);
+                                int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(52);
+                                bubbleParams.x = Math.max(0, Math.min(Math.max(0, screenWidth - bw), startBubbleX + appliedDx));
+                                bubbleParams.y = Math.max(0, Math.min(Math.max(0, screenHeight - bh), startBubbleY + appliedDy));
+                                windowManager.updateViewLayout(bubbleView, bubbleParams);
+                                savedBubbleY = bubbleParams.y;
+                            }
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
     }
 
     private void updateLangLabels() {
