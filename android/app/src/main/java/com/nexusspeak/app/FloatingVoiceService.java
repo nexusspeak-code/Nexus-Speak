@@ -375,9 +375,48 @@ public class FloatingVoiceService extends Service {
                 PixelFormat.TRANSLUCENT
         );
 
-        // Dock compact card right beneath the top-right Messenger Chat Head icon
-        widgetParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        // Position cleanly near bubble (freely draggable anywhere on screen)
+        widgetParams.gravity = Gravity.TOP | Gravity.START;
+        widgetParams.x = Math.max(0, (screenWidth - widgetWidth) / 2);
         widgetParams.y = dpToPx(78);
+
+        // Allow dragging the compact popup card anywhere on screen (top, middle, or bottom)
+        widgetView.setOnTouchListener(new View.OnTouchListener() {
+            private int startX, startY;
+            private float touchX, touchY;
+            private boolean draggingCard = false;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startX = widgetParams.x;
+                        startY = widgetParams.y;
+                        touchX = event.getRawX();
+                        touchY = event.getRawY();
+                        draggingCard = false;
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - touchX;
+                        float dy = event.getRawY() - touchY;
+                        if (!draggingCard && (Math.abs(dx) > 14 || Math.abs(dy) > 14)) {
+                            draggingCard = true;
+                        }
+                        if (draggingCard) {
+                            int w = widgetView.getWidth() > 0 ? widgetView.getWidth() : dpToPx(340);
+                            int h = widgetView.getHeight() > 0 ? widgetView.getHeight() : dpToPx(110);
+                            widgetParams.x = Math.max(0, Math.min(Math.max(0, screenWidth - w), startX + (int) dx));
+                            widgetParams.y = Math.max(dpToPx(8), Math.min(Math.max(dpToPx(8), screenHeight - h - dpToPx(16)), startY + (int) dy));
+                            if (widgetView.getWindowToken() != null && windowManager != null) {
+                                windowManager.updateViewLayout(widgetView, widgetParams);
+                            }
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
 
         // Compact UI elements
         tvSpoken = widgetView.findViewById(R.id.tv_spoken_text);
@@ -439,10 +478,18 @@ public class FloatingVoiceService extends Service {
         setFloatingMode(currentMode);
         setTone(currentTone);
 
-        // Share to WhatsApp Button
+        // Share Button (Closes overlay cleanly first so System Share sheet opens in foreground)
         btnShare.setOnClickListener(v -> {
             String textToShare = tvTranslated.getText().toString();
-            if (!textToShare.isEmpty() && !textToShare.startsWith("Output appears") && !textToShare.startsWith("Waiting for")) {
+            if (textToShare.isEmpty() || textToShare.startsWith("Output appears")
+                    || textToShare.startsWith("Waiting for")
+                    || textToShare.startsWith("Translating")
+                    || textToShare.startsWith("Polishing")) {
+                textToShare = tvSpoken.getText().toString();
+            }
+            if (!textToShare.isEmpty() && !textToShare.startsWith("Tap mic") && !textToShare.startsWith("⏳") && !textToShare.startsWith("🎙️") && !textToShare.startsWith("🔴")) {
+                copyToClipboard(textToShare);
+                hideWidgetView();
                 shareToWhatsApp(textToShare);
             } else {
                 Toast.makeText(FloatingVoiceService.this, "Speak a message before sharing", Toast.LENGTH_SHORT).show();
@@ -607,21 +654,14 @@ public class FloatingVoiceService extends Service {
 
     private void shareToWhatsApp(String text) {
         try {
-            Intent sendIntent = new Intent();
-            sendIntent.setAction(Intent.ACTION_SEND);
-            sendIntent.putExtra(Intent.EXTRA_TEXT, text);
-            sendIntent.setType("text/plain");
-            sendIntent.setPackage("com.whatsapp");
-            sendIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(sendIntent);
-        } catch (Exception e) {
-            // Fallback to generic chooser
             Intent sendIntent = new Intent(Intent.ACTION_SEND);
             sendIntent.putExtra(Intent.EXTRA_TEXT, text);
             sendIntent.setType("text/plain");
-            Intent chooser = Intent.createChooser(sendIntent, "Send text to...");
+            Intent chooser = Intent.createChooser(sendIntent, "Share via...");
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(chooser);
+        } catch (Throwable e) {
+            Toast.makeText(this, "Could not open share sheet: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -649,12 +689,35 @@ public class FloatingVoiceService extends Service {
             if (outsideBackdropView != null && outsideBackdropView.getWindowToken() == null) {
                 windowManager.addView(outsideBackdropView, backdropParams);
             }
-            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(56);
-            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(56);
-            int dockedBubbleY = dpToPx(12);
-            int dockedBubbleX = Math.max(0, screenWidth - bw - dpToPx(12));
 
-            widgetParams.y = dockedBubbleY + bh + dpToPx(6);
+            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(52);
+            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(52);
+            int maxWidgetPx = dpToPx(368);
+            int widgetWidth = screenWidth > 0 ? Math.min((int) (screenWidth * 0.94f), maxWidgetPx) : maxWidgetPx;
+
+            widgetView.measure(
+                    View.MeasureSpec.makeMeasureSpec(widgetWidth, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            );
+            int widgetH = widgetView.getMeasuredHeight() > 0 ? widgetView.getMeasuredHeight() : dpToPx(112);
+
+            widgetParams.width = widgetWidth;
+            widgetParams.x = Math.max(0, (screenWidth - widgetWidth) / 2);
+
+            // Open popup right next to where the bubble currently is (top, middle, or bottom!)
+            int dockedBubbleX = (savedBubbleX + bw / 2 < screenWidth / 2)
+                    ? dpToPx(12)
+                    : Math.max(0, screenWidth - bw - dpToPx(12));
+            int dockedBubbleY;
+            if (savedBubbleY > screenHeight * 0.55f) {
+                int targetWidgetY = Math.max(dpToPx(24), savedBubbleY - widgetH - dpToPx(6));
+                widgetParams.y = targetWidgetY;
+                dockedBubbleY = Math.min(screenHeight - bh - dpToPx(16), targetWidgetY + widgetH + dpToPx(6));
+            } else {
+                dockedBubbleY = Math.max(dpToPx(12), Math.min(screenHeight - bh - widgetH - dpToPx(24), savedBubbleY));
+                widgetParams.y = dockedBubbleY + bh + dpToPx(6);
+            }
+
             if (widgetView != null && widgetView.getWindowToken() == null) {
                 windowManager.addView(widgetView, widgetParams);
             }
