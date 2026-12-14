@@ -59,7 +59,7 @@ export async function verifySupabaseBearerUser(req) {
   }
 
   const { url, publishableKey, serviceRoleKey } = getSupabaseServerConfig();
-  const apiKey = serviceRoleKey || publishableKey;
+  const apiKey = publishableKey || serviceRoleKey;
 
   const userRes = await fetch(`${url}/auth/v1/user`, {
     method: 'GET',
@@ -83,13 +83,17 @@ export async function verifySupabaseBearerUser(req) {
 
 export async function supabaseAdminRequest(path, options = {}) {
   const { url, serviceRoleKey } = getSupabaseServerConfig();
-  if (!serviceRoleKey) {
+  const key = serviceRoleKey.trim();
+  if (!key) {
     throw new Error('SUPABASE_SERVICE_ROLE_KEY is not configured in Vercel environment variables');
   }
 
+  // New Supabase Secret keys (`sb_secret_...`) are opaque API keys passed via `apikey` ONLY;
+  // sending them as `Authorization: Bearer` causes PostgREST JWT validation errors.
+  // Legacy JWT `service_role` keys (`eyJ...`) use both headers.
   const headers = {
-    apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
+    apikey: key,
+    ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }),
     'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
