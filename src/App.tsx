@@ -50,6 +50,12 @@ import { SubscriptionScreen } from './components/SubscriptionScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { KeyboardCompanionModal } from './components/KeyboardCompanionModal';
 import { ShareModal } from './components/ShareModal';
+import {
+  LegalPages,
+  LegalPageSlug,
+  LEGAL_PATH_MAP,
+  resolveLegalSlug,
+} from './components/LegalPages';
 
 export const App: React.FC = () => {
   // Authentication States (Mandatory Login)
@@ -74,6 +80,10 @@ export const App: React.FC = () => {
   const [historyRecords, setHistoryRecords] = useState<TranscriptionRecord[]>([]);
 
   // Navigation & Shell States
+  const [legalPage, setLegalPage] = useState<LegalPageSlug | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return resolveLegalSlug(window.location.pathname, window.location.search);
+  });
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('studio');
   const [isPhonePreview, setIsPhonePreview] = useState<boolean>(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
@@ -225,6 +235,36 @@ export const App: React.FC = () => {
       authListener.subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setLegalPage(resolveLegalSlug(window.location.pathname, window.location.search));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openLegalPage = (slug: LegalPageSlug) => {
+    setLegalPage(slug);
+    if (typeof window !== 'undefined') {
+      const isAndroidLocal =
+        window.location.protocol === 'file:' ||
+        window.location.hostname === 'appassets.androidplatform.net';
+      const targetUrl = isAndroidLocal ? `?page=${slug}` : LEGAL_PATH_MAP[slug];
+      window.history.pushState({}, '', targetUrl);
+    }
+  };
+
+  const closeLegalPage = () => {
+    setLegalPage(null);
+    if (typeof window !== 'undefined') {
+      const isAndroidLocal =
+        window.location.protocol === 'file:' ||
+        window.location.hostname === 'appassets.androidplatform.net';
+      const targetUrl = isAndroidLocal ? window.location.pathname : '/';
+      window.history.pushState({}, '', targetUrl);
+    }
+  };
 
   // Handle Preferences updates
   const handleUpdatePreferences = (newPrefs: UserPreferences) => {
@@ -498,7 +538,20 @@ export const App: React.FC = () => {
 
       {/* Main Shell: Full-Screen SaaS Web App on Desktop, Edge-to-Edge on Mobile/APK, Phone Frame if toggled */}
       <div className={`shell-wrapper ${isPhonePreview ? 'phone-preview-mode' : 'desktop-full-shell'}`}>
-        {authLoading ? (
+        {legalPage ? (
+          <LegalPages
+            activePage={legalPage}
+            onSelectPage={openLegalPage}
+            onBack={closeLegalPage}
+            theme={preferences.theme}
+            onToggleTheme={() =>
+              handleUpdatePreferences({
+                ...preferences,
+                theme: preferences.theme === 'dark' ? 'light' : 'dark',
+              })
+            }
+          />
+        ) : authLoading ? (
           <div
             style={{
               flex: 1,
@@ -544,6 +597,7 @@ export const App: React.FC = () => {
                   (window as any).AndroidAuthBridge?.setLoggedIn?.(true);
                 } catch {}
               }}
+              onOpenLegalPage={openLegalPage}
             />
           </div>
         ) : (
@@ -649,6 +703,7 @@ export const App: React.FC = () => {
                       subscription={subscription}
                       onSubscriptionActivated={handleSubscriptionActivated}
                       onRefreshSubscription={handleRefreshSubscription}
+                      onOpenLegalPage={openLegalPage}
                     />
                   )}
 
@@ -660,6 +715,7 @@ export const App: React.FC = () => {
                       onUpdatePreferences={handleUpdatePreferences}
                       user={user}
                       onOpenPrivacyModal={() => setShowOnboarding(true)}
+                      onOpenLegalPage={openLegalPage}
                       onSignOut={handleSignOut}
                       onDeleteAccount={handleDeleteAccount}
                     />

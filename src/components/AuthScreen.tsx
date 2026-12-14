@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
+import { LegalLinksFooter, LegalPageSlug } from './LegalPages';
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'recovery';
 
@@ -23,6 +24,7 @@ interface AuthScreenProps {
   onToggleTheme: () => void;
   recoveryMode?: boolean;
   onRecoveryComplete?: () => void;
+  onOpenLegalPage?: (slug: LegalPageSlug) => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
@@ -30,6 +32,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onToggleTheme,
   recoveryMode = false,
   onRecoveryComplete,
+  onOpenLegalPage,
 }) => {
   const [mode, setMode] = useState<AuthMode>(recoveryMode ? 'recovery' : 'signin');
   const [fullName, setFullName] = useState('');
@@ -611,20 +614,23 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
 
-        {/* Footer Security Badge */}
+        {/* Footer Security Badge & Legal Links */}
         <div
           style={{
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'center',
             gap: '6px',
             fontSize: '11px',
             color: 'var(--text-muted)',
             paddingTop: '6px',
           }}
         >
-          <ShieldCheck size={14} style={{ color: 'var(--accent-emerald)' }} />
-          <span>Mandatory Account Access • Cloud Sync Ready</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+            <ShieldCheck size={14} style={{ color: 'var(--accent-emerald)' }} />
+            <span>Mandatory Account Access • Cloud Sync Ready</span>
+          </div>
+          <LegalLinksFooter onOpenLegalPage={onOpenLegalPage} />
         </div>
       </div>
     </div>

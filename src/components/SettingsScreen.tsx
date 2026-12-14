@@ -16,12 +16,14 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { UserPreferences, UserProfile, SUPPORTED_LANGUAGES, WritingTone } from '../types';
+import { LEGAL_PATH_MAP, LegalPageSlug } from './LegalPages';
 
 interface SettingsScreenProps {
   preferences: UserPreferences;
   onUpdatePreferences: (prefs: UserPreferences) => void;
   user: UserProfile;
   onOpenPrivacyModal: () => void;
+  onOpenLegalPage?: (slug: LegalPageSlug) => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
 }
@@ -31,6 +33,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onUpdatePreferences,
   user,
   onOpenPrivacyModal,
+  onOpenLegalPage,
   onSignOut,
   onDeleteAccount,
 }) => {
@@ -318,9 +321,52 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               textAlign: 'left',
             }}
           >
-            <span>Read Privacy Policy & Data Retention Policy</span>
+            <span>Read Privacy Policy &amp; Data Retention Summary</span>
             <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
           </button>
+
+          {/* Public Legal & Policy Pages (Cashfree Compliance) */}
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '8px',
+              paddingTop: '8px',
+              borderTop: '1px solid var(--border-subtle)',
+            }}
+          >
+            {(
+              [
+                ['privacy', 'Privacy Policy'],
+                ['terms', 'Terms & Conditions'],
+                ['refund', 'Refund & Cancellation'],
+                ['contact', 'Contact Us'],
+              ] as [LegalPageSlug, string][]
+            ).map(([slug, label]) => (
+              <a
+                key={slug}
+                href={LEGAL_PATH_MAP[slug]}
+                onClick={(e) => {
+                  if (onOpenLegalPage) {
+                    e.preventDefault();
+                    onOpenLegalPage(slug);
+                  }
+                }}
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '5px 10px',
+                  borderRadius: 'var(--radius-full)',
+                  background: 'var(--bg-muted)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                  textDecoration: 'none',
+                }}
+              >
+                {label}
+              </a>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -13,17 +13,20 @@ import {
 import confetti from 'canvas-confetti';
 import { SubscriptionState } from '../types';
 import { startCashfreeSubscriptionCheckout } from '../services/billingService';
+import { LegalLinksFooter, LegalPageSlug } from './LegalPages';
 
 interface SubscriptionScreenProps {
   subscription: SubscriptionState;
   onSubscriptionActivated: (nextSub: SubscriptionState) => void;
   onRefreshSubscription: () => Promise<SubscriptionState | null>;
+  onOpenLegalPage?: (slug: LegalPageSlug) => void;
 }
 
 export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
   subscription,
   onSubscriptionActivated,
   onRefreshSubscription,
+  onOpenLegalPage,
 }) => {
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('yearly');
   const [upgradingPlan, setUpgradingPlan] = useState<'pro' | 'premium' | null>(null);
@@ -597,6 +600,8 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           <ShieldCheck size={14} style={{ color: 'var(--accent-emerald)', flexShrink: 0 }} />
           <span>Secured by Cashfree Payments (UPI, Cards, NetBanking) & Supabase RLS Entitlements.</span>
         </div>
+
+        <LegalLinksFooter onOpenLegalPage={onOpenLegalPage} />
       </div>
     </div>
   );
