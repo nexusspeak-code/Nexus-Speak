@@ -197,9 +197,10 @@ public class FloatingVoiceService extends Service {
         LayoutInflater inflater = LayoutInflater.from(this);
         bubbleView = inflater.inflate(R.layout.layout_floating_bubble, null);
 
+        int bubbleSizePx = dpToPx(46);
         bubbleParams = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                bubbleSizePx,
+                bubbleSizePx,
                 getOverlayLayoutFlag(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
@@ -243,8 +244,8 @@ public class FloatingVoiceService extends Service {
                             }
                         }
                         if (isDragging) {
-                            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(52);
-                            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(52);
+                            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(46);
+                            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(46);
                             int maxX = Math.max(0, screenWidth - bw);
                             int maxY = Math.max(0, screenHeight - bh);
                             bubbleParams.x = Math.max(0, Math.min(maxX, initialX + (int) dx));
@@ -528,8 +529,8 @@ public class FloatingVoiceService extends Service {
                             }
 
                             if (bubbleView != null && bubbleView.getWindowToken() != null) {
-                                int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(52);
-                                int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(52);
+                                int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(46);
+                                int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(46);
                                 bubbleParams.x = Math.max(0, Math.min(Math.max(0, screenWidth - bw), startBubbleX + appliedDx));
                                 bubbleParams.y = Math.max(0, Math.min(Math.max(0, screenHeight - bh), startBubbleY + appliedDy));
                                 windowManager.updateViewLayout(bubbleView, bubbleParams);
@@ -725,8 +726,8 @@ public class FloatingVoiceService extends Service {
                 windowManager.addView(outsideBackdropView, backdropParams);
             }
 
-            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(52);
-            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(52);
+            int bw = bubbleView.getWidth() > 0 ? bubbleView.getWidth() : dpToPx(46);
+            int bh = bubbleView.getHeight() > 0 ? bubbleView.getHeight() : dpToPx(46);
             int maxWidgetPx = dpToPx(368);
             int widgetWidth = screenWidth > 0 ? Math.min((int) (screenWidth * 0.94f), maxWidgetPx) : maxWidgetPx;
 
