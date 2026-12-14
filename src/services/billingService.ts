@@ -63,7 +63,49 @@ export function mapSubscriptionRow(row: any): SubscriptionState {
     billingPeriod: row?.billing_period === 'yearly' ? 'yearly' : 'monthly',
     resetDate: resetLabel,
     expiresAt,
+    provider: row?.provider ? String(row.provider) : undefined,
+    lastOrderId: row?.last_order_id ? String(row.last_order_id) : undefined,
   };
+}
+
+export interface PaymentOrderRecord {
+  orderId: string;
+  plan: 'pro' | 'premium';
+  billingPeriod: 'monthly' | 'yearly';
+  amountInr: number;
+  currency: string;
+  status: string;
+  cfPaymentId?: string;
+  createdAt: string;
+  paidAt?: string;
+}
+
+export async function fetchPaymentHistory(): Promise<PaymentOrderRecord[]> {
+  try {
+    const { data, error } = await supabase
+      .from('payment_orders')
+      .select('order_id, plan, billing_period, amount_inr, currency, status, cf_payment_id, created_at, paid_at')
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    return data.map((row: any) => ({
+      orderId: String(row.order_id || ''),
+      plan: row.plan === 'premium' ? 'premium' : 'pro',
+      billingPeriod: row.billing_period === 'yearly' ? 'yearly' : 'monthly',
+      amountInr: Number(row.amount_inr || 0),
+      currency: String(row.currency || 'INR'),
+      status: String(row.status || 'CREATED'),
+      cfPaymentId: row.cf_payment_id ? String(row.cf_payment_id) : undefined,
+      createdAt: String(row.created_at || ''),
+      paidAt: row.paid_at ? String(row.paid_at) : undefined,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 async function ensureCashfreeSdkLoaded(): Promise<NonNullable<Window['Cashfree']>> {

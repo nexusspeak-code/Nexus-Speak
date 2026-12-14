@@ -57,6 +57,8 @@ export interface SubscriptionState {
   billingPeriod: 'monthly' | 'yearly';
   resetDate: string;
   expiresAt?: string;
+  provider?: string;
+  lastOrderId?: string;
 }
 
 export interface UserProfile {
