@@ -18,6 +18,7 @@ import android.util.Base64;
 import android.view.View;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -99,6 +100,8 @@ public class MainActivity extends AppCompatActivity {
             ws.setAllowFileAccessFromFileURLs(true);
             ws.setAllowUniversalAccessFromFileURLs(true);
             ws.setMediaPlaybackRequiresUserGesture(false);
+            ws.setJavaScriptCanOpenWindowsAutomatically(true);
+            ws.setSupportMultipleWindows(false);
             ws.setUseWideViewPort(false);
             ws.setLoadWithOverviewMode(false);
             ws.setCacheMode(WebSettings.LOAD_DEFAULT);
@@ -166,9 +169,54 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 @Override
-                public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                    if (failingUrl != null && !failingUrl.contains("appassets.androidplatform.net")) {
-                        view.loadUrl(LOCAL_FALLBACK_URL);
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    return handleExternalSchemes(view, request.getUrl() != null ? request.getUrl().toString() : null);
+                }
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    return handleExternalSchemes(view, url);
+                }
+
+                private boolean handleExternalSchemes(WebView view, String url) {
+                    if (url == null || url.isEmpty()) return false;
+                    if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
+                        return false;
+                    }
+                    try {
+                        if (url.startsWith("intent://")) {
+                            Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                            if (intent != null) {
+                                try {
+                                    startActivity(intent);
+                                } catch (Exception notFound) {
+                                    String fallbackUrl = intent.getStringExtra("browser_fallback_url");
+                                    if (fallbackUrl != null && !fallbackUrl.isEmpty()) {
+                                        view.loadUrl(fallbackUrl);
+                                    }
+                                }
+                                return true;
+                            }
+                        }
+                        Intent externalIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        startActivity(externalIntent);
+                        return true;
+                    } catch (Exception e) {
+                        if (url.startsWith("upi:") || url.startsWith("tez:") || url.startsWith("phonepe:") || url.startsWith("paytmmp:") || url.startsWith("bhim:")) {
+                            Toast.makeText(MainActivity.this, "No UPI app found to complete payment.", Toast.LENGTH_SHORT).show();
+                        }
+                        return true;
+                    }
+                }
+
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && request != null && request.isForMainFrame()) {
+                        String failingUrl = request.getUrl() != null ? request.getUrl().toString() : "";
+                        if (!failingUrl.contains("appassets.androidplatform.net")) {
+                            view.loadUrl(LOCAL_FALLBACK_URL);
+                        }
                     }
                 }
             });
