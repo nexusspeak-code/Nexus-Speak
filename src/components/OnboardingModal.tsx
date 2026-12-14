@@ -41,20 +41,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       {/* Top Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div
+          <img
+            src="./logo.png"
+            alt="Nexus Speak"
             style={{
-              width: '32px',
-              height: '32px',
+              width: '34px',
+              height: '34px',
               borderRadius: 'var(--radius-sm)',
-              background: 'var(--grad-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#ffffff',
+              objectFit: 'cover',
             }}
-          >
-            <Mic size={18} />
-          </div>
+          />
           <span style={{ fontWeight: 800, fontSize: '18px', letterSpacing: '-0.02em' }}>Nexus Speak</span>
         </div>
         <button
