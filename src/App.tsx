@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ActiveScreen,
   ProcessingMode,
@@ -62,6 +62,8 @@ export const App: React.FC = () => {
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
+  const hydrateUserRef = useRef<((supaUser: any) => Promise<void>) | null>(null);
+  const lastHydratedUidRef = useRef<string | null>(null);
 
   // Persistence States
   const [preferences, setPreferences] = useState<UserPreferences>(() => {
@@ -154,19 +156,28 @@ export const App: React.FC = () => {
       setAuthLoading(false);
       notifyAndroidAuth(true);
 
+      if (lastHydratedUidRef.current === uid) {
+        return;
+      }
+      lastHydratedUidRef.current = uid;
+
       // Non-blocking background cloud sync
-      const cloud = await fetchUserCloudState(uid, email, displayName);
-      if (!isMounted) return;
-      if (cloud.preferences) {
-        setPreferences(cloud.preferences);
-        setSourceLang(cloud.preferences.sourceLanguage || 'ta-IN');
-        setTargetLang(cloud.preferences.targetLanguage || 'en-IN');
-      }
-      if (cloud.subscription) {
-        setSubscription(cloud.subscription);
-      }
-      if (cloud.history) {
-        setHistoryRecords(cloud.history);
+      try {
+        const cloud = await fetchUserCloudState(uid, email, displayName);
+        if (!isMounted) return;
+        if (cloud.preferences) {
+          setPreferences(cloud.preferences);
+          setSourceLang(cloud.preferences.sourceLanguage || 'ta-IN');
+          setTargetLang(cloud.preferences.targetLanguage || 'en-IN');
+        }
+        if (cloud.subscription) {
+          setSubscription(cloud.subscription);
+        }
+        if (cloud.history) {
+          setHistoryRecords(cloud.history);
+        }
+      } catch {
+        // Non-blocking fallback to local state
       }
 
       // Check if returning from Cashfree checkout redirect (?cf_order_id=...)
@@ -192,8 +203,11 @@ export const App: React.FC = () => {
       }
     };
 
+    hydrateUserRef.current = hydrateAuthenticatedUser;
+
     const clearToLoginScreen = () => {
       if (!isMounted) return;
+      lastHydratedUidRef.current = null;
       setIsAuthenticated(false);
       setUser(DEFAULT_USER);
       setHistoryRecords([]);
@@ -203,16 +217,30 @@ export const App: React.FC = () => {
       notifyAndroidAuth(false);
     };
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!isMounted) return;
-      if (session?.user) {
-        void hydrateAuthenticatedUser(session.user);
-      } else {
-        clearToLoginScreen();
+    const sessionFailsafeTimer = setTimeout(() => {
+      if (isMounted) {
+        setAuthLoading(false);
       }
-    });
+    }, 4500);
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        clearTimeout(sessionFailsafeTimer);
+        if (!isMounted) return;
+        if (session?.user) {
+          void hydrateAuthenticatedUser(session.user);
+        } else {
+          clearToLoginScreen();
+        }
+      })
+      .catch(() => {
+        clearTimeout(sessionFailsafeTimer);
+        clearToLoginScreen();
+      });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      clearTimeout(sessionFailsafeTimer);
       if (!isMounted) return;
       if (event === 'PASSWORD_RECOVERY') {
         setIsPasswordRecovery(true);
@@ -232,6 +260,8 @@ export const App: React.FC = () => {
 
     return () => {
       isMounted = false;
+      clearTimeout(sessionFailsafeTimer);
+      hydrateUserRef.current = null;
       authListener.subscription.unsubscribe();
     };
   }, []);
@@ -596,6 +626,11 @@ export const App: React.FC = () => {
                 try {
                   (window as any).AndroidAuthBridge?.setLoggedIn?.(true);
                 } catch {}
+              }}
+              onAuthSuccess={(supaUser) => {
+                if (hydrateUserRef.current && supaUser) {
+                  void hydrateUserRef.current(supaUser);
+                }
               }}
               onOpenLegalPage={openLegalPage}
             />

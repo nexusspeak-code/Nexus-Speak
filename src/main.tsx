@@ -3,18 +3,33 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App.tsx'
 
-// Register PWA Service Worker
-if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+// Never run a PWA Service Worker inside Android APK WebViewAssetLoader:
+// local APK assets are already bundled and SW caching can serve stale JS hashes across updates.
+const isAndroidApk =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'file:' ||
+    window.location.hostname === 'appassets.androidplatform.net')
+
+if ('serviceWorker' in navigator && isAndroidApk) {
+  navigator.serviceWorker
+    .getRegistrations?.()
+    .then((regs) => {
+      regs.forEach((reg) => {
+        void reg.unregister()
+      })
+    })
+    .catch(() => {})
+} else if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js')
       .then((reg) => {
-        console.log('NexusSpeak PWA Service Worker active:', reg.scope);
+        console.log('NexusSpeak PWA Service Worker active:', reg.scope)
       })
       .catch((err) => {
-        console.warn('PWA registration error:', err);
-      });
-  });
+        console.warn('PWA registration error:', err)
+      })
+  })
 }
 
 createRoot(document.getElementById('root')!).render(

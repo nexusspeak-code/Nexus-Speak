@@ -24,7 +24,25 @@ interface AuthScreenProps {
   onToggleTheme: () => void;
   recoveryMode?: boolean;
   onRecoveryComplete?: () => void;
+  onAuthSuccess?: (user: any) => void;
   onOpenLegalPage?: (slug: LegalPageSlug) => void;
+}
+
+function withAuthTimeout<T>(promise: Promise<T>, ms = 15000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('Login request timed out. Please check your internet connection and try again.'));
+    }, ms);
+    promise
+      .then((val) => {
+        clearTimeout(timer);
+        resolve(val);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
@@ -32,6 +50,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onToggleTheme,
   recoveryMode = false,
   onRecoveryComplete,
+  onAuthSuccess,
   onOpenLegalPage,
 }) => {
   const [mode, setMode] = useState<AuthMode>(recoveryMode ? 'recovery' : 'signin');
@@ -116,27 +135,35 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setLoading(true);
     try {
       if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
+        const { data, error } = await withAuthTimeout(
+          supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          })
+        );
         if (error) {
           setErrorMsg(formatAuthError(error.message, cleanEmail));
+        } else if (data?.session?.user) {
+          onAuthSuccess?.(data.session.user);
         }
       } else if (mode === 'signup') {
         const cleanName = fullName.trim() || cleanEmail.split('@')[0];
         const redirectUrl = getRedirectUrl();
-        const { data, error } = await supabase.auth.signUp({
-          email: cleanEmail,
-          password,
-          options: {
-            data: { full_name: cleanName },
-            ...(redirectUrl ? { emailRedirectTo: redirectUrl } : {}),
-          },
-        });
+        const { data, error } = await withAuthTimeout(
+          supabase.auth.signUp({
+            email: cleanEmail,
+            password,
+            options: {
+              data: { full_name: cleanName },
+              ...(redirectUrl ? { emailRedirectTo: redirectUrl } : {}),
+            },
+          })
+        );
 
         if (error) {
           setErrorMsg(formatAuthError(error.message, cleanEmail));
+        } else if (data?.session?.user) {
+          onAuthSuccess?.(data.session.user);
         } else if (data.user && !data.session) {
           setPendingConfirmEmail(cleanEmail);
           setSuccessMsg(

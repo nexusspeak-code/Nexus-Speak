@@ -7,6 +7,8 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -104,9 +106,28 @@ public class MainActivity extends AppCompatActivity {
             ws.setSupportMultipleWindows(false);
             ws.setUseWideViewPort(false);
             ws.setLoadWithOverviewMode(false);
-            ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+            ws.setCacheMode(
+                (LIVE_AUTO_UPDATE_URL != null && !LIVE_AUTO_UPDATE_URL.trim().isEmpty())
+                    ? WebSettings.LOAD_DEFAULT
+                    : WebSettings.LOAD_NO_CACHE
+            );
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            }
+
+            // Flush stale WebView HTTP/JS cache whenever APK versionCode updates (keeps localStorage auth intact)
+            try {
+                PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+                long currentVer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                        ? pInfo.getLongVersionCode()
+                        : pInfo.versionCode;
+                SharedPreferences metaPrefs = getSharedPreferences("nexus_webview_meta", MODE_PRIVATE);
+                long prevVer = metaPrefs.getLong("last_webview_ver", -1L);
+                if (prevVer != currentVer) {
+                    webView.clearCache(true);
+                    metaPrefs.edit().putLong("last_webview_ver", currentVer).apply();
+                }
+            } catch (Exception ignored) {
             }
 
             final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()

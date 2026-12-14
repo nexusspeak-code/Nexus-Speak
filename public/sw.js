@@ -1,5 +1,5 @@
-// Nexus Speak PWA Service Worker v1.0
-const CACHE_NAME = 'nexusspeak-cache-v1';
+// Nexus Speak PWA Service Worker v2.0
+const CACHE_NAME = 'nexusspeak-cache-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
