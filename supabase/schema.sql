@@ -109,6 +109,15 @@ drop policy if exists "Users can manage own transcriptions" on public.transcript
 create policy "Users can manage own transcriptions" on public.transcriptions
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+-- Explicit PostgreSQL Table Grants (required for Supabase Data API & service_role / sb_secret_ keys)
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.profiles to authenticated, service_role;
+grant select on table public.subscriptions to authenticated;
+grant select, insert, update, delete on table public.subscriptions to service_role;
+grant select on table public.payment_orders to authenticated;
+grant select, insert, update, delete on table public.payment_orders to service_role;
+grant select, insert, update, delete on table public.transcriptions to authenticated, service_role;
+
 -- 7. Auto-create profile & subscription row on new signup
 create or replace function public.handle_new_user()
 returns trigger
