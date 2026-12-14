@@ -10,6 +10,7 @@ import {
   DEFAULT_PREFERENCES,
   DEFAULT_SUBSCRIPTION,
 } from './storageService';
+import { mapSubscriptionRow } from './billingService';
 
 const userKey = (base: string, userId: string) => `${base}_${userId}`;
 
@@ -75,8 +76,9 @@ export async function fetchUserCloudState(
   } = {};
 
   try {
-    const [profileRes, subRes, histRes] = await Promise.allSettled([
+    const [profileRes, rpcSubRes, subRes, histRes] = await Promise.allSettled([
       supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      supabase.rpc('refresh_subscription_status'),
       supabase.from('subscriptions').select('*').eq('user_id', userId).maybeSingle(),
       supabase
         .from('transcriptions')
@@ -108,23 +110,14 @@ export async function fetchUserCloudState(
       }
     }
 
-    if (subRes.status === 'fulfilled' && !subRes.value.error) {
-      const row = subRes.value.data;
-      if (row) {
-        const sub: SubscriptionState = {
-          plan: row.plan === 'pro' || row.plan === 'premium' ? row.plan : 'free',
-          unitsRemaining:
-            typeof row.units_remaining === 'number' ? row.units_remaining : DEFAULT_SUBSCRIPTION.unitsRemaining,
-          totalUnits:
-            typeof row.total_units === 'number' ? row.total_units : DEFAULT_SUBSCRIPTION.totalUnits,
-          billingPeriod: row.billing_period === 'yearly' ? 'yearly' : 'monthly',
-          resetDate: row.reset_date || DEFAULT_SUBSCRIPTION.resetDate,
-        };
-        result.subscription = sub;
-        saveUserSubscriptionLocal(userId, sub);
-      } else {
-        void syncSubscriptionToCloud(userId, loadUserSubscriptionLocal(userId));
-      }
+    if (rpcSubRes.status === 'fulfilled' && !rpcSubRes.value.error && rpcSubRes.value.data) {
+      const sub = mapSubscriptionRow(rpcSubRes.value.data);
+      result.subscription = sub;
+      saveUserSubscriptionLocal(userId, sub);
+    } else if (subRes.status === 'fulfilled' && !subRes.value.error && subRes.value.data) {
+      const sub = mapSubscriptionRow(subRes.value.data);
+      result.subscription = sub;
+      saveUserSubscriptionLocal(userId, sub);
     }
 
     if (histRes.status === 'fulfilled' && !histRes.value.error && Array.isArray(histRes.value.data)) {
@@ -182,20 +175,38 @@ export async function syncSubscriptionToCloud(
   userId: string,
   sub: SubscriptionState
 ): Promise<void> {
+  // Under strict SaaS RLS, subscriptions table is read-only from client browsers;
+  // cache locally and let verified Cashfree webhooks / RPCs mutate cloud entitlements.
   saveUserSubscriptionLocal(userId, sub);
+}
+
+export async function consumeCloudCreditUnit(
+  userId: string,
+  currentSub: SubscriptionState
+): Promise<{ allowed: boolean; subscription: SubscriptionState }> {
   try {
-    await supabase.from('subscriptions').upsert({
-      user_id: userId,
-      plan: sub.plan,
-      units_remaining: sub.unitsRemaining,
-      total_units: sub.totalUnits,
-      billing_period: sub.billingPeriod,
-      reset_date: sub.resetDate,
-      updated_at: new Date().toISOString(),
-    });
+    const { data, error } = await supabase.rpc('consume_credit_unit');
+    if (!error && data) {
+      const nextSub = mapSubscriptionRow(data);
+      saveUserSubscriptionLocal(userId, nextSub);
+      return { allowed: Boolean(data.allowed), subscription: nextSub };
+    }
   } catch {
-    // Non-blocking fallback
+    // Fallback to local calculation if RPC is not installed yet
   }
+
+  if (currentSub.plan === 'premium') {
+    return { allowed: true, subscription: currentSub };
+  }
+  if (currentSub.unitsRemaining <= 0) {
+    return { allowed: false, subscription: currentSub };
+  }
+  const updated: SubscriptionState = {
+    ...currentSub,
+    unitsRemaining: Math.max(0, currentSub.unitsRemaining - 1),
+  };
+  saveUserSubscriptionLocal(userId, updated);
+  return { allowed: true, subscription: updated };
 }
 
 export async function syncTranscriptionUpsert(

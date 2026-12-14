@@ -23,10 +23,15 @@ import {
   fetchUserCloudState,
   syncPreferencesToCloud,
   syncSubscriptionToCloud,
+  consumeCloudCreditUnit,
   syncTranscriptionUpsert,
   syncTranscriptionDelete,
   syncTranscriptionsClear,
 } from './services/cloudSyncService';
+import {
+  refreshCloudSubscription,
+  verifyCashfreeOrder,
+} from './services/billingService';
 import { supabase } from './services/supabaseClient';
 import { speechAudioEngine } from './services/speechService';
 import { translateText, rewriteTextTone, SampleSpeechPrompt } from './services/aiLanguageService';
@@ -153,6 +158,28 @@ export const App: React.FC = () => {
       if (cloud.history) {
         setHistoryRecords(cloud.history);
       }
+
+      // Check if returning from Cashfree checkout redirect (?cf_order_id=...)
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const cfOrderId = params.get('cf_order_id');
+        if (cfOrderId) {
+          try {
+            const verifyRes = await verifyCashfreeOrder(cfOrderId);
+            if (isMounted && verifyRes.paid && verifyRes.subscription) {
+              setSubscription(verifyRes.subscription);
+              setActiveScreen('subscription');
+            }
+          } catch {
+            // Non-blocking if user cancelled or order expired
+          } finally {
+            params.delete('cf_order_id');
+            const nextQuery = params.toString();
+            const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+            window.history.replaceState({}, '', cleanUrl);
+          }
+        }
+      }
     };
 
     const clearToLoginScreen = () => {
@@ -207,26 +234,21 @@ export const App: React.FC = () => {
     }
   };
 
-  // Quota & Subscription updater
-  const handleUpgradeSubscription = (plan: 'free' | 'pro' | 'premium', period: 'monthly' | 'yearly') => {
-    let units = 50;
-    if (plan === 'pro') {
-      units = 500;
-    } else if (plan === 'premium') {
-      units = 9999;
-    }
-
-    const updated: SubscriptionState = {
-      ...subscription,
-      plan,
-      billingPeriod: period,
-      unitsRemaining: units,
-      totalUnits: units,
-    };
-    setSubscription(updated);
+  // Quota & Subscription updater (after verified server checkout or cloud refresh)
+  const handleSubscriptionActivated = (nextSub: SubscriptionState) => {
+    setSubscription(nextSub);
     if (isAuthenticated && user.id) {
-      void syncSubscriptionToCloud(user.id, updated);
+      void syncSubscriptionToCloud(user.id, nextSub);
     }
+  };
+
+  const handleRefreshSubscription = async (): Promise<SubscriptionState | null> => {
+    if (!isAuthenticated || !user.id) return null;
+    const latest = await refreshCloudSubscription(user.id);
+    if (latest) {
+      setSubscription(latest);
+    }
+    return latest;
   };
 
   // Recording controls
@@ -326,16 +348,22 @@ export const App: React.FC = () => {
     setIsProcessing(true);
     setStepMessage('Transcribing speech...');
 
-    // Deduct 1 credit if free or pro
-    if (subscription.plan === 'free' || subscription.plan === 'pro') {
+    // Authoritative server-side credit deduction (with local fallback)
+    if (user.id) {
+      const creditResult = await consumeCloudCreditUnit(user.id, subscription);
+      setSubscription(creditResult.subscription);
+      if (!creditResult.allowed) {
+        setIsProcessing(false);
+        alert(`You have reached your daily limit of ${creditResult.subscription.totalUnits} credits. Please upgrade your plan to continue.`);
+        setActiveScreen('subscription');
+        return;
+      }
+    } else if (subscription.plan === 'free' || subscription.plan === 'pro') {
       const updatedSub = {
         ...subscription,
         unitsRemaining: Math.max(0, subscription.unitsRemaining - 1),
       };
       setSubscription(updatedSub);
-      if (user.id) {
-        void syncSubscriptionToCloud(user.id, updatedSub);
-      }
     }
 
     try {
@@ -619,10 +647,8 @@ export const App: React.FC = () => {
                   {activeScreen === 'subscription' && (
                     <SubscriptionScreen
                       subscription={subscription}
-                      onUpgradePlan={handleUpgradeSubscription}
-                      onRestorePurchases={() => {
-                        handleUpgradeSubscription('premium', 'yearly');
-                      }}
+                      onSubscriptionActivated={handleSubscriptionActivated}
+                      onRefreshSubscription={handleRefreshSubscription}
                     />
                   )}
 

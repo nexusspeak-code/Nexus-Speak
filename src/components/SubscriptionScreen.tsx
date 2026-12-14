@@ -6,46 +6,80 @@ import {
   RotateCcw,
   Check,
   CreditCard,
+  ShieldCheck,
+  AlertCircle,
+  Phone,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { SubscriptionState } from '../types';
+import { startCashfreeSubscriptionCheckout } from '../services/billingService';
 
 interface SubscriptionScreenProps {
   subscription: SubscriptionState;
-  onUpgradePlan: (plan: 'free' | 'pro' | 'premium', period: 'monthly' | 'yearly') => void;
-  onRestorePurchases: () => void;
+  onSubscriptionActivated: (nextSub: SubscriptionState) => void;
+  onRefreshSubscription: () => Promise<SubscriptionState | null>;
 }
 
 export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
   subscription,
-  onUpgradePlan,
-  onRestorePurchases,
+  onSubscriptionActivated,
+  onRefreshSubscription,
 }) => {
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('yearly');
   const [upgradingPlan, setUpgradingPlan] = useState<'pro' | 'premium' | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [customerPhone, setCustomerPhone] = useState('');
   const [successToast, setSuccessToast] = useState<string>('');
+  const [billingError, setBillingError] = useState<string>('');
 
-  const handleUpgrade = (targetPlan: 'pro' | 'premium') => {
+  const handleUpgrade = async (targetPlan: 'pro' | 'premium') => {
     setUpgradingPlan(targetPlan);
-    setTimeout(() => {
-      setUpgradingPlan(null);
-      onUpgradePlan(targetPlan, billingPeriod);
-      setSuccessToast(targetPlan === 'premium' ? 'Nexus Speak Premium Activated!' : 'Nexus Speak Pro Activated!');
-
-      // Trigger celebratory confetti
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 },
+    setBillingError('');
+    try {
+      const result = await startCashfreeSubscriptionCheckout({
+        plan: targetPlan,
+        billingPeriod,
+        customerPhone: customerPhone.trim() || undefined,
       });
 
-      setTimeout(() => setSuccessToast(''), 3000);
-    }, 900);
+      if (result.status === 'PAID' && result.subscription) {
+        onSubscriptionActivated(result.subscription);
+        setSuccessToast(
+          targetPlan === 'premium'
+            ? 'Payment Verified! Nexus Speak Premium Activated.'
+            : 'Payment Verified! Nexus Speak Pro Activated.'
+        );
+        confetti({
+          particleCount: 100,
+          spread: 70,
+          origin: { y: 0.6 },
+        });
+        setTimeout(() => setSuccessToast(''), 4000);
+      } else if (result.message) {
+        setBillingError(result.message);
+      }
+    } catch (err: any) {
+      setBillingError(err?.message || 'Unable to process Cashfree checkout right now.');
+    } finally {
+      setUpgradingPlan(null);
+    }
   };
 
-  const handleDowngrade = () => {
-    if (confirm('Are you sure you want to revert to the Free Starter tier?')) {
-      onUpgradePlan('free', 'monthly');
+  const handleRefreshStatus = async () => {
+    setRefreshing(true);
+    setBillingError('');
+    try {
+      const latest = await onRefreshSubscription();
+      if (latest) {
+        setSuccessToast(`Subscription synced: ${latest.plan.toUpperCase()} (${latest.resetDate})`);
+        setTimeout(() => setSuccessToast(''), 3000);
+      } else {
+        setBillingError('Sign in to sync your cloud subscription status.');
+      }
+    } catch (err: any) {
+      setBillingError(err?.message || 'Could not refresh subscription status.');
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -56,6 +90,26 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
         <div className="toast-notice">
           <Sparkles size={16} style={{ color: 'var(--accent-emerald)' }} />
           <span>{successToast}</span>
+        </div>
+      )}
+
+      {/* Payment / Config error banner */}
+      {billingError && (
+        <div
+          className="nexus-card"
+          style={{
+            padding: '12px 14px',
+            border: '1px solid rgba(244, 63, 94, 0.4)',
+            background: 'rgba(244, 63, 94, 0.08)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '10px',
+            fontSize: '12px',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <AlertCircle size={16} style={{ color: '#fb7185', flexShrink: 0, marginTop: '1px' }} />
+          <span>{billingError}</span>
         </div>
       )}
 
@@ -233,6 +287,37 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
         </button>
       </div>
 
+      {/* Optional Mobile Number for Faster Cashfree UPI Checkout */}
+      <div
+        className="nexus-card"
+        style={{
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          background: 'var(--bg-surface-elevated)',
+        }}
+      >
+        <Phone size={15} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+        <input
+          type="tel"
+          inputMode="numeric"
+          maxLength={10}
+          value={customerPhone}
+          onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+          placeholder="Optional 10-digit mobile for UPI receipt"
+          style={{
+            flex: 1,
+            background: 'transparent',
+            border: 'none',
+            outline: 'none',
+            color: 'var(--text-primary)',
+            fontSize: '13px',
+          }}
+        />
+        <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>UPI / Card</span>
+      </div>
+
       {/* Pricing Comparison Cards - 3 Options: Free, Pro, Premium */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
@@ -264,19 +349,15 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
                 Active Plan
               </span>
             ) : (
-              <button
-                onClick={handleDowngrade}
+              <span
                 style={{
-                  padding: '5px 12px',
-                  borderRadius: 'var(--radius-full)',
-                  background: 'var(--bg-muted)',
-                  color: 'var(--text-secondary)',
                   fontSize: '11px',
+                  color: 'var(--text-muted)',
                   fontWeight: 600,
                 }}
               >
-                Switch to Free
-              </button>
+                Base Tier
+              </span>
             )}
           </div>
 
@@ -383,7 +464,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
               }}
             >
               <Zap size={16} />
-              <span>{upgradingPlan === 'pro' ? 'Activating Pro...' : 'Upgrade to Pro'}</span>
+              <span>{upgradingPlan === 'pro' ? 'Opening Cashfree Checkout...' : 'Pay & Upgrade to Pro'}</span>
             </button>
           )}
         </div>
@@ -476,20 +557,18 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
               }}
             >
               <CreditCard size={16} />
-              <span>{upgradingPlan === 'premium' ? 'Activating Premium...' : 'Upgrade to Premium'}</span>
+              <span>{upgradingPlan === 'premium' ? 'Opening Cashfree Checkout...' : 'Pay & Upgrade to Premium'}</span>
             </button>
           )}
         </div>
 
       </div>
 
-      {/* Restore and Footer info */}
+      {/* Verify & Cashfree SaaS Footer info */}
       <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
         <button
-          onClick={() => {
-            onRestorePurchases();
-            alert('Store receipts verified successfully with Apple / Google Play.');
-          }}
+          onClick={handleRefreshStatus}
+          disabled={refreshing}
           style={{
             fontSize: '12px',
             color: 'var(--text-muted)',
@@ -497,16 +576,27 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '4px',
+            gap: '5px',
           }}
         >
           <RotateCcw size={12} />
-          <span>Restore In-App Purchases</span>
+          <span>{refreshing ? 'Syncing Subscription...' : 'Verify / Refresh Subscription Status'}</span>
         </button>
 
-        <p style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
-          Subscriptions auto-renew unless cancelled at least 24 hours prior to the end of the current billing cycle. Verified through Apple App Store and Google Play billing APIs.
-        </p>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '11px',
+            color: 'var(--text-muted)',
+            lineHeight: 1.4,
+          }}
+        >
+          <ShieldCheck size={14} style={{ color: 'var(--accent-emerald)', flexShrink: 0 }} />
+          <span>Secured by Cashfree Payments (UPI, Cards, NetBanking) & Supabase RLS Entitlements.</span>
+        </div>
       </div>
     </div>
   );

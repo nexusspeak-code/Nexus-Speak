@@ -22,7 +22,7 @@ export const DEFAULT_SUBSCRIPTION: SubscriptionState = {
   unitsRemaining: 50,
   totalUnits: 50,
   billingPeriod: 'monthly',
-  resetDate: '1 Nov 2026',
+  resetDate: 'Daily 12:00 AM IST',
 };
 
 export const DEFAULT_USER: UserProfile = {
