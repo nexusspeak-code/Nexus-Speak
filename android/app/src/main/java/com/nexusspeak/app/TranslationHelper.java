@@ -12,15 +12,25 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class TranslationHelper {
     private static final String TAG = "NexusTranslation";
-    private static final ExecutorService executor = Executors.newCachedThreadPool();
+    private static final int MAX_CACHE_ENTRIES = 200;
+    private static final ExecutorService executor = Executors.newFixedThreadPool(4);
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private static final ConcurrentHashMap<String, String> translationCache = new ConcurrentHashMap<>();
+    private static final Map<String, String> translationCache = Collections.synchronizedMap(
+            new LinkedHashMap<String, String>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > MAX_CACHE_ENTRIES;
+                }
+            }
+    );
 
     public interface TranslationCallback {
         void onSuccess(String translatedText);

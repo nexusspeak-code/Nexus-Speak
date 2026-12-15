@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   ActiveScreen,
   ProcessingMode,
@@ -41,22 +41,37 @@ import { HeaderIsland } from './components/HeaderIsland';
 import { DesktopSidebar } from './components/DesktopSidebar';
 import { BottomNav } from './components/BottomNav';
 import { AuthScreen } from './components/AuthScreen';
-import { OnboardingModal } from './components/OnboardingModal';
 import { HomeVoiceStudio } from './components/HomeVoiceStudio';
 import { RecordingOverlay } from './components/RecordingOverlay';
 import { ProcessingOverlay } from './components/ProcessingOverlay';
 import { ResultEditor } from './components/ResultEditor';
-import { HistoryScreen } from './components/HistoryScreen';
-import { SubscriptionScreen } from './components/SubscriptionScreen';
-import { SettingsScreen } from './components/SettingsScreen';
-import { KeyboardCompanionModal } from './components/KeyboardCompanionModal';
-import { ShareModal } from './components/ShareModal';
 import {
-  LegalPages,
   LegalPageSlug,
   LEGAL_PATH_MAP,
   resolveLegalSlug,
 } from './components/LegalPages';
+
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const HistoryScreen = lazy(() =>
+  import('./components/HistoryScreen').then((m) => ({ default: m.HistoryScreen }))
+);
+const SubscriptionScreen = lazy(() =>
+  import('./components/SubscriptionScreen').then((m) => ({ default: m.SubscriptionScreen }))
+);
+const SettingsScreen = lazy(() =>
+  import('./components/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+);
+const KeyboardCompanionModal = lazy(() =>
+  import('./components/KeyboardCompanionModal').then((m) => ({ default: m.KeyboardCompanionModal }))
+);
+const ShareModal = lazy(() =>
+  import('./components/ShareModal').then((m) => ({ default: m.ShareModal }))
+);
+const LegalPages = lazy(() =>
+  import('./components/LegalPages').then((m) => ({ default: m.LegalPages }))
+);
 
 export const App: React.FC = () => {
   // Authentication States (Mandatory Login)
@@ -570,18 +585,20 @@ export const App: React.FC = () => {
       {/* Main Shell: Full-Screen SaaS Web App on Desktop, Edge-to-Edge on Mobile/APK, Phone Frame if toggled */}
       <div className={`shell-wrapper ${isPhonePreview ? 'phone-preview-mode' : 'desktop-full-shell'}`}>
         {legalPage ? (
-          <LegalPages
-            activePage={legalPage}
-            onSelectPage={openLegalPage}
-            onBack={closeLegalPage}
-            theme={preferences.theme}
-            onToggleTheme={() =>
-              handleUpdatePreferences({
-                ...preferences,
-                theme: preferences.theme === 'dark' ? 'light' : 'dark',
-              })
-            }
-          />
+          <Suspense fallback={null}>
+            <LegalPages
+              activePage={legalPage}
+              onSelectPage={openLegalPage}
+              onBack={closeLegalPage}
+              theme={preferences.theme}
+              onToggleTheme={() =>
+                handleUpdatePreferences({
+                  ...preferences,
+                  theme: preferences.theme === 'dark' ? 'light' : 'dark',
+                })
+              }
+            />
+          </Suspense>
         ) : authLoading ? (
           <div
             style={{
@@ -703,58 +720,68 @@ export const App: React.FC = () => {
                   )}
 
                   {activeScreen === 'history' && (
-                    <HistoryScreen
-                      records={historyRecords}
-                      historyEnabled={preferences.historyEnabled}
-                      onSelectRecord={(rec) => {
-                        setCurrentRecord(rec);
-                        setActiveScreen('studio');
-                      }}
-                      onToggleFavourite={(id) => {
-                        const updated = historyRecords.map((r) =>
-                          r.id === id ? { ...r, isFavourite: !r.isFavourite } : r
-                        );
-                        setHistoryRecords(updated);
-                        saveUserHistoryLocal(user.id, updated);
-                        const toggled = updated.find((r) => r.id === id);
-                        if (toggled) void syncTranscriptionUpsert(user.id, toggled);
-                      }}
-                      onDeleteRecord={(id) => {
-                        const updated = historyRecords.filter((r) => r.id !== id);
-                        setHistoryRecords(updated);
-                        saveUserHistoryLocal(user.id, updated);
-                        void syncTranscriptionDelete(user.id, id);
-                      }}
-                      onClearAll={() => {
-                        setHistoryRecords([]);
-                        saveUserHistoryLocal(user.id, []);
-                        void syncTranscriptionsClear(user.id);
-                      }}
-                      onNavigateStudio={() => setActiveScreen('studio')}
-                    />
+                    <Suspense fallback={null}>
+                      <HistoryScreen
+                        records={historyRecords}
+                        historyEnabled={preferences.historyEnabled}
+                        onSelectRecord={(rec) => {
+                          setCurrentRecord(rec);
+                          setActiveScreen('studio');
+                        }}
+                        onToggleFavourite={(id) => {
+                          const updated = historyRecords.map((r) =>
+                            r.id === id ? { ...r, isFavourite: !r.isFavourite } : r
+                          );
+                          setHistoryRecords(updated);
+                          saveUserHistoryLocal(user.id, updated);
+                          const toggled = updated.find((r) => r.id === id);
+                          if (toggled) void syncTranscriptionUpsert(user.id, toggled);
+                        }}
+                        onDeleteRecord={(id) => {
+                          const updated = historyRecords.filter((r) => r.id !== id);
+                          setHistoryRecords(updated);
+                          saveUserHistoryLocal(user.id, updated);
+                          void syncTranscriptionDelete(user.id, id);
+                        }}
+                        onClearAll={() => {
+                          setHistoryRecords([]);
+                          saveUserHistoryLocal(user.id, []);
+                          void syncTranscriptionsClear(user.id);
+                        }}
+                        onNavigateStudio={() => setActiveScreen('studio')}
+                      />
+                    </Suspense>
                   )}
 
                   {activeScreen === 'subscription' && (
-                    <SubscriptionScreen
-                      subscription={subscription}
-                      onSubscriptionActivated={handleSubscriptionActivated}
-                      onRefreshSubscription={handleRefreshSubscription}
-                      onOpenLegalPage={openLegalPage}
-                    />
+                    <Suspense fallback={null}>
+                      <SubscriptionScreen
+                        subscription={subscription}
+                        onSubscriptionActivated={handleSubscriptionActivated}
+                        onRefreshSubscription={handleRefreshSubscription}
+                        onOpenLegalPage={openLegalPage}
+                      />
+                    </Suspense>
                   )}
 
-                  {activeScreen === 'keyboard-demo' && !isNativeAndroidApp() && <KeyboardCompanionModal />}
+                  {activeScreen === 'keyboard-demo' && !isNativeAndroidApp() && (
+                    <Suspense fallback={null}>
+                      <KeyboardCompanionModal />
+                    </Suspense>
+                  )}
 
                   {activeScreen === 'settings' && (
-                    <SettingsScreen
-                      preferences={preferences}
-                      onUpdatePreferences={handleUpdatePreferences}
-                      user={user}
-                      onOpenPrivacyModal={() => setShowOnboarding(true)}
-                      onOpenLegalPage={openLegalPage}
-                      onSignOut={handleSignOut}
-                      onDeleteAccount={handleDeleteAccount}
-                    />
+                    <Suspense fallback={null}>
+                      <SettingsScreen
+                        preferences={preferences}
+                        onUpdatePreferences={handleUpdatePreferences}
+                        user={user}
+                        onOpenPrivacyModal={() => setShowOnboarding(true)}
+                        onOpenLegalPage={openLegalPage}
+                        onSignOut={handleSignOut}
+                        onDeleteAccount={handleDeleteAccount}
+                      />
+                    </Suspense>
                   )}
                 </div>
               </main>
@@ -791,27 +818,33 @@ export const App: React.FC = () => {
               />
 
               {/* Welcome / Privacy Policy Modal */}
-              <OnboardingModal
-                isOpen={showOnboarding}
-                onClose={() => {
-                  setShowOnboarding(false);
-                }}
-                onCompleteGuest={() => {
-                  setShowOnboarding(false);
-                }}
-                onSignInUser={() => {
-                  setShowOnboarding(false);
-                }}
-              />
+              {showOnboarding && (
+                <Suspense fallback={null}>
+                  <OnboardingModal
+                    isOpen={showOnboarding}
+                    onClose={() => {
+                      setShowOnboarding(false);
+                    }}
+                    onCompleteGuest={() => {
+                      setShowOnboarding(false);
+                    }}
+                    onSignInUser={() => {
+                      setShowOnboarding(false);
+                    }}
+                  />
+                </Suspense>
+              )}
 
               {/* Share Modal */}
               {shareText && (
-                <ShareModal
-                  isOpen={!!shareText}
-                  onClose={() => setShareText(null)}
-                  textToShare={shareText}
-                  record={currentRecord}
-                />
+                <Suspense fallback={null}>
+                  <ShareModal
+                    isOpen={!!shareText}
+                    onClose={() => setShareText(null)}
+                    textToShare={shareText}
+                    record={currentRecord}
+                  />
+                </Suspense>
               )}
             </div>
           </div>
