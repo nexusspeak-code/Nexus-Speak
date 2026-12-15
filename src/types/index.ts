@@ -70,3 +70,15 @@ export interface UserProfile {
 }
 
 export type ActiveScreen = 'studio' | 'history' | 'subscription' | 'settings' | 'keyboard-demo';
+
+export function isNativeAndroidApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as any;
+  return (
+    Boolean(win.AndroidAuthBridge) ||
+    Boolean(win.AndroidSpeechBridge) ||
+    Boolean(win.AndroidExportBridge) ||
+    window.location.protocol === 'file:' ||
+    window.location.hostname === 'appassets.androidplatform.net'
+  );
+}

@@ -7,6 +7,7 @@ import {
   UserPreferences,
   SubscriptionState,
   UserProfile,
+  isNativeAndroidApp,
 } from './types';
 import {
   DEFAULT_PREFERENCES,
@@ -742,7 +743,7 @@ export const App: React.FC = () => {
                     />
                   )}
 
-                  {activeScreen === 'keyboard-demo' && <KeyboardCompanionModal />}
+                  {activeScreen === 'keyboard-demo' && !isNativeAndroidApp() && <KeyboardCompanionModal />}
 
                   {activeScreen === 'settings' && (
                     <SettingsScreen

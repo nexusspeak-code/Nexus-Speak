@@ -1,6 +1,6 @@
 import React from 'react';
 import { Mic, Clock, Sparkles, Sliders, Smartphone } from 'lucide-react';
-import { ActiveScreen } from '../types';
+import { ActiveScreen, isNativeAndroidApp } from '../types';
 
 interface BottomNavProps {
   activeScreen: ActiveScreen;
@@ -13,6 +13,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onSelectScreen,
   historyCount,
 }) => {
+  const hideBubbleTab = isNativeAndroidApp();
+
   return (
     <nav className="bottom-nav">
       <button
@@ -44,13 +46,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         )}
       </button>
 
-      <button
-        className={`nav-tab-btn ${activeScreen === 'keyboard-demo' ? 'active' : ''}`}
-        onClick={() => onSelectScreen('keyboard-demo')}
-      >
-        <Smartphone size={19} />
-        <span>Bubble</span>
-      </button>
+      {!hideBubbleTab && (
+        <button
+          className={`nav-tab-btn ${activeScreen === 'keyboard-demo' ? 'active' : ''}`}
+          onClick={() => onSelectScreen('keyboard-demo')}
+        >
+          <Smartphone size={19} />
+          <span>Bubble</span>
+        </button>
+      )}
 
       <button
         className={`nav-tab-btn ${activeScreen === 'subscription' ? 'active' : ''}`}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Mic, Clock, Sparkles, Sliders, Smartphone } from 'lucide-react';
-import { ActiveScreen, SubscriptionState, UserProfile } from '../types';
+import { ActiveScreen, SubscriptionState, UserProfile, isNativeAndroidApp } from '../types';
 
 interface DesktopSidebarProps {
   activeScreen: ActiveScreen;
@@ -25,6 +25,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   user,
   subscription,
 }) => {
+  const isNativeApk = isNativeAndroidApp();
+  const visibleItems = isNativeApk
+    ? NAV_ITEMS.filter((item) => item.id !== 'keyboard-demo')
+    : NAV_ITEMS;
+
   return (
     <aside className="desktop-sidebar">
       {/* Brand Lockup */}
@@ -53,9 +58,14 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
       {/* Navigation Links */}
       <nav className="sidebar-nav">
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        {visibleItems.map(({ id, label, icon: Icon }) => {
           const isActive = activeScreen === id;
-          return (
+          const isNativeApk = isNativeAndroidApp();
+  const visibleItems = isNativeApk
+    ? NAV_ITEMS.filter((item) => item.id !== 'keyboard-demo')
+    : NAV_ITEMS;
+
+  return (
             <button
               key={id}
               onClick={() => onSelectScreen(id)}
