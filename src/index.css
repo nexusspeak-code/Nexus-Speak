@@ -4,51 +4,51 @@
   --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  /* Obsidian Dark Theme (Default) */
-  --bg-app: #080b11;
-  --bg-surface: #0f1623;
-  --bg-surface-elevated: #162032;
-  --bg-input: rgba(8, 13, 24, 0.85);
+  /* Ocean Cyan & Slate Dark Theme (Default) */
+  --bg-app: #090d14;
+  --bg-surface: #0e141f;
+  --bg-surface-elevated: #141d2e;
+  --bg-input: rgba(9, 13, 20, 0.88);
   --border-input: rgba(148, 163, 184, 0.2);
   --bg-muted: rgba(255, 255, 255, 0.05);
   --bg-muted-hover: rgba(255, 255, 255, 0.09);
   --bg-pill: rgba(0, 0, 0, 0.35);
   --bg-disabled: rgba(0, 0, 0, 0.22);
-  --bg-glass: rgba(18, 26, 42, 0.78);
-  --bg-overlay: rgba(8, 11, 17, 0.94);
+  --bg-glass: rgba(14, 20, 31, 0.82);
+  --bg-overlay: rgba(9, 13, 20, 0.94);
   --bg-modal-backdrop: rgba(0, 0, 0, 0.72);
   --bg-toggle-off: rgba(255, 255, 255, 0.2);
   --bg-toast: #1e293b;
   --text-toast: #f8fafc;
-  --bg-card-pro: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, rgba(15, 22, 35, 0.85) 100%);
-  --bg-card-premium: linear-gradient(180deg, rgba(99, 102, 241, 0.12) 0%, rgba(15, 22, 35, 0.85) 100%);
+  --bg-card-pro: linear-gradient(180deg, rgba(14, 165, 233, 0.12) 0%, rgba(14, 20, 31, 0.9) 100%);
+  --bg-card-premium: linear-gradient(180deg, rgba(6, 182, 212, 0.14) 0%, rgba(14, 20, 31, 0.9) 100%);
   --shell-border: rgba(255, 255, 255, 0.08);
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(255, 255, 255, 0.16);
-  --border-glow: rgba(99, 102, 241, 0.35);
+  --border-hover: rgba(56, 189, 248, 0.24);
+  --border-glow: rgba(56, 189, 248, 0.35);
 
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
   --text-inverse: #0f172a;
 
-  --accent-primary: #6366f1;
-  --accent-primary-hover: #4f46e5;
-  --accent-violet: #8b5cf6;
+  --accent-primary: #0ea5e9;
+  --accent-primary-hover: #0284c7;
+  --accent-violet: #3b82f6;
   --accent-cyan: #06b6d4;
   --accent-emerald: #10b981;
   --accent-rose: #f43f5e;
   --accent-amber: #f59e0b;
 
-  --grad-primary: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
-  --grad-primary-subtle: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(139, 92, 246, 0.15) 100%);
+  --grad-primary: linear-gradient(135deg, #2563eb 0%, #0ea5e9 55%, #06b6d4 100%);
+  --grad-primary-subtle: linear-gradient(135deg, rgba(37, 99, 235, 0.16) 0%, rgba(6, 182, 212, 0.16) 100%);
   --grad-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
-  --grad-glow: radial-gradient(circle at 50% 50%, rgba(99, 102, 241, 0.25) 0%, transparent 70%);
+  --grad-glow: radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.24) 0%, transparent 70%);
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
-  --shadow-glow: 0 0 35px rgba(99, 102, 241, 0.4);
+  --shadow-glow: 0 0 32px rgba(14, 165, 233, 0.35);
 
   --radius-sm: 8px;
   --radius-md: 14px;
@@ -86,6 +86,11 @@
   --text-secondary: #475569;
   --text-muted: #64748b;
   --text-inverse: #ffffff;
+
+  --accent-primary: #6366f1;
+  --accent-primary-hover: #4f46e5;
+  --accent-violet: #8b5cf6;
+  --grad-primary: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
 
   --grad-primary-subtle: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%);
   --grad-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 250, 252, 0.9) 100%);
@@ -230,7 +235,7 @@ input, textarea, select {
   right: -100px;
   width: 500px;
   height: 500px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.18) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.16) 0%, transparent 70%);
   filter: blur(80px);
   pointer-events: none;
   z-index: 0;
@@ -242,7 +247,7 @@ input, textarea, select {
   left: -100px;
   width: 500px;
   height: 500px;
-  background: radial-gradient(circle, rgba(236, 72, 153, 0.14) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.12) 0%, transparent 70%);
   filter: blur(80px);
   pointer-events: none;
   z-index: 0;
@@ -371,7 +376,7 @@ input, textarea, select {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
   flex-shrink: 0;
 }
 
@@ -402,9 +407,20 @@ input, textarea, select {
 }
 
 .sidebar-nav-btn.active {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(168, 85, 247, 0.14) 100%);
-  color: var(--accent-primary);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.16) 0%, rgba(37, 99, 235, 0.14) 100%);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+[data-theme="light"] .sidebar-nav-btn.active {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.14) 0%, rgba(168, 85, 247, 0.12) 100%);
+  color: #4f46e5;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+}
+
+[data-theme="light"] .sidebar-count-pill {
+  background: rgba(99, 102, 241, 0.14);
+  color: #4f46e5;
 }
 
 .sidebar-count-pill {
@@ -412,8 +428,8 @@ input, textarea, select {
   font-weight: 700;
   padding: 2px 7px;
   border-radius: var(--radius-full);
-  background: rgba(99, 102, 241, 0.15);
-  color: var(--accent-primary);
+  background: rgba(14, 165, 233, 0.16);
+  color: #38bdf8;
 }
 
 .sidebar-footer {
@@ -590,7 +606,7 @@ input, textarea, select {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: rgba(99, 102, 241, 0.25);
+  background: rgba(14, 165, 233, 0.25);
   animation: pulse-ring 2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
   pointer-events: none;
 }
@@ -608,14 +624,14 @@ input, textarea, select {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 25px rgba(99, 102, 241, 0.5), 0 0 0 4px rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 26px rgba(14, 165, 233, 0.42), 0 0 0 4px rgba(56, 189, 248, 0.12);
   transition: all var(--transition-normal);
   z-index: 5;
 }
 
 .mic-button:hover {
   transform: scale(1.06);
-  box-shadow: 0 14px 35px rgba(99, 102, 241, 0.7), 0 0 0 6px rgba(255, 255, 255, 0.15);
+  box-shadow: 0 14px 34px rgba(6, 182, 212, 0.55), 0 0 0 6px rgba(56, 189, 248, 0.18);
 }
 
 .mic-button.recording {
@@ -682,7 +698,7 @@ input, textarea, select {
   background: var(--accent-primary);
   color: #ffffff;
   border-color: transparent;
-  box-shadow: 0 2px 10px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.35);
 }
 
 /* Toast styling */
@@ -719,5 +735,5 @@ input, textarea, select {
 
 .auth-input-box:focus-within {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
 }
