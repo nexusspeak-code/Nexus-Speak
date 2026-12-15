@@ -216,6 +216,11 @@ export async function startCashfreeSubscriptionCheckout(params: {
     typeof window !== 'undefined' &&
     (window.location.protocol === 'file:' ||
       window.location.hostname === 'appassets.androidplatform.net');
+  const isAndroidWebView =
+    typeof window !== 'undefined' &&
+    (isAndroidLocal ||
+      Boolean((window as any).AndroidAuthBridge) ||
+      Boolean((window as any).AndroidSpeechBridge));
   const returnOrigin = isAndroidLocal ? DEFAULT_VERCEL_API : window.location.origin;
 
   const controller = new AbortController();
@@ -267,7 +272,7 @@ export async function startCashfreeSubscriptionCheckout(params: {
 
   const checkoutResult = await cashfree.checkout({
     paymentSessionId: orderData.paymentSessionId,
-    redirectTarget: isAndroidLocal ? '_self' : '_modal',
+    redirectTarget: isAndroidWebView ? '_self' : '_modal',
   });
 
   if (checkoutResult?.error) {

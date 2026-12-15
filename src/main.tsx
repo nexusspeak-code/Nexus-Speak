@@ -3,11 +3,13 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App.tsx'
 
-// Never run a PWA Service Worker inside Android APK WebViewAssetLoader:
-// local APK assets are already bundled and SW caching can serve stale JS hashes across updates.
+// Never run a PWA Service Worker inside the native Android APK WebView:
+// Live Auto-Update fetches fresh builds directly from Vercel without SW cache lag.
 const isAndroidApk =
   typeof window !== 'undefined' &&
-  (window.location.protocol === 'file:' ||
+  (Boolean((window as any).AndroidAuthBridge) ||
+    Boolean((window as any).AndroidSpeechBridge) ||
+    window.location.protocol === 'file:' ||
     window.location.hostname === 'appassets.androidplatform.net')
 
 if ('serviceWorker' in navigator && isAndroidApk) {

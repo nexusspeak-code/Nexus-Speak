@@ -17,7 +17,7 @@ interface HeaderIslandProps {
 const SCREEN_TITLES: Record<ActiveScreen, string> = {
   studio: 'Voice Studio',
   history: 'Saved Transcripts',
-  'keyboard-demo': 'Floating Bubble & Mobile Companion',
+  'keyboard-demo': 'Mobile App & Floating Bubble',
   subscription: 'Plans & Billing',
   settings: 'Settings & Preferences',
 };
@@ -47,8 +47,11 @@ export const HeaderIsland: React.FC<HeaderIslandProps> = ({
   useEffect(() => {
     // Check if running as standalone PWA or native APK
     const standaloneCheck = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone;
-    const isNativeApp = window.location.protocol === 'file:' || 
-      window.location.hostname === 'appassets.androidplatform.net' || 
+    const isNativeApp =
+      Boolean((window as any).AndroidAuthBridge) ||
+      Boolean((window as any).AndroidSpeechBridge) ||
+      window.location.protocol === 'file:' ||
+      window.location.hostname === 'appassets.androidplatform.net' ||
       /wv|Android.*Version\/[\d.]+/i.test(navigator.userAgent);
     setIsStandalone(Boolean(standaloneCheck) || Boolean(isNativeApp));
 

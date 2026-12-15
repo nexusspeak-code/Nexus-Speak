@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mic, Clock, Sparkles, Sliders, Keyboard } from 'lucide-react';
+import { Mic, Clock, Sparkles, Sliders, Smartphone } from 'lucide-react';
 import { ActiveScreen } from '../types';
 
 interface BottomNavProps {
@@ -48,8 +48,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         className={`nav-tab-btn ${activeScreen === 'keyboard-demo' ? 'active' : ''}`}
         onClick={() => onSelectScreen('keyboard-demo')}
       >
-        <Keyboard size={19} />
-        <span>Keyboard</span>
+        <Smartphone size={19} />
+        <span>Bubble</span>
       </button>
 
       <button

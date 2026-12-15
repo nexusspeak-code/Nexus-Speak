@@ -49,7 +49,7 @@ public class MainActivity extends AppCompatActivity {
     // =========================================================================
     // If you have deployed your app to Vercel, set your live URL here.
     // Example: "https://nexus-speak.vercel.app"
-    public static final String LIVE_AUTO_UPDATE_URL = "";
+    public static final String LIVE_AUTO_UPDATE_URL = "https://nexus-speaks.vercel.app";
     private static final String LOCAL_FALLBACK_URL = "https://appassets.androidplatform.net/assets/www/index.html";
 
     private static final int REQUEST_OVERLAY_CODE = 101;

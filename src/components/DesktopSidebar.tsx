@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mic, Clock, Sparkles, Sliders, Keyboard } from 'lucide-react';
+import { Mic, Clock, Sparkles, Sliders, Smartphone } from 'lucide-react';
 import { ActiveScreen, SubscriptionState, UserProfile } from '../types';
 
 interface DesktopSidebarProps {
@@ -13,7 +13,7 @@ interface DesktopSidebarProps {
 const NAV_ITEMS: { id: ActiveScreen; label: string; icon: React.FC<{ size?: number }> }[] = [
   { id: 'studio', label: 'Voice Studio', icon: Mic },
   { id: 'history', label: 'History', icon: Clock },
-  { id: 'keyboard-demo', label: 'Mobile Bubble & KB', icon: Keyboard },
+  { id: 'keyboard-demo', label: 'Mobile App & Bubble', icon: Smartphone },
   { id: 'subscription', label: 'Plans & Billing', icon: Sparkles },
   { id: 'settings', label: 'Settings', icon: Sliders },
 ];
