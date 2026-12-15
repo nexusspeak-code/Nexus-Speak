@@ -365,6 +365,10 @@ export const App: React.FC = () => {
 
   // Recording controls
   const handleStartRecording = async () => {
+    if (subscription.status === 'suspended') {
+      alert('Your account is currently suspended. Please contact support@thenexuslab.in.');
+      return;
+    }
     // Quota check
     if ((subscription.plan === 'free' || subscription.plan === 'pro') && subscription.unitsRemaining <= 0) {
       alert(`You have reached your daily limit of ${subscription.totalUnits} credits. Please upgrade your plan for additional transcription.`);

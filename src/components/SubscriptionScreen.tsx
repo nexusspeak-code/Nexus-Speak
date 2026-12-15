@@ -448,7 +448,7 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Check size={14} style={{ color: 'var(--accent-emerald)', flexShrink: 0 }} />
-              <span><strong>50 free processing units</strong> per day</span>
+              <span><strong>15 free processing units</strong> per day (+ <strong>25 units</strong> Day-1 welcome bonus)</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Check size={14} style={{ color: 'var(--accent-emerald)', flexShrink: 0 }} />

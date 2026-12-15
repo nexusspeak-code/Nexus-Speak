@@ -19,8 +19,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 
 export const DEFAULT_SUBSCRIPTION: SubscriptionState = {
   plan: 'free',
-  unitsRemaining: 50,
-  totalUnits: 50,
+  unitsRemaining: 25,
+  totalUnits: 25,
   billingPeriod: 'monthly',
   resetDate: 'Daily 12:00 AM IST',
 };

@@ -25,19 +25,108 @@ export default async function handler(req, res) {
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const userId = typeof body.userId === 'string' ? body.userId.trim() : '';
-    const plan =
-      body.plan === 'premium' ? 'premium' : body.plan === 'pro' ? 'pro' : body.plan === 'free' ? 'free' : null;
-    const billingPeriod = body.billingPeriod === 'yearly' ? 'yearly' : 'monthly';
+    const action = typeof body.action === 'string' ? body.action.trim() : 'set_plan';
 
-    if (!userId || !plan) {
-      return res.status(400).json({ error: 'Missing valid userId or plan' });
+    if (!userId) {
+      return res.status(400).json({ error: 'Missing valid userId' });
     }
 
     const now = new Date();
     const istToday = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
     const todayStr = `${istToday.getFullYear()}-${String(istToday.getMonth() + 1).padStart(2, '0')}-${String(istToday.getDate()).padStart(2, '0')}`;
 
-    const defaultUnits = plan === 'premium' ? 9999 : plan === 'pro' ? 500 : 50;
+    if (action === 'add_bonus') {
+      const bonusUnits = typeof body.bonusUnits === 'number' ? Math.floor(body.bonusUnits) : 0;
+      if (!Number.isFinite(bonusUnits) || bonusUnits <= 0 || bonusUnits > 10000) {
+        return res.status(400).json({ error: 'bonusUnits must be between 1 and 10000' });
+      }
+
+      const existingRows = await supabaseAdminRequest(
+        `subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=*`,
+        { method: 'GET' }
+      ).catch(() => []);
+      const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+      const prevRemaining = typeof existing?.units_remaining === 'number' ? existing.units_remaining : 15;
+      const prevTotal = typeof existing?.total_units === 'number' ? existing.total_units : 15;
+      const nextRemaining = prevRemaining + bonusUnits;
+      const nextTotal = Math.max(prevTotal, nextRemaining);
+
+      const updated = await supabaseAdminRequest('subscriptions?on_conflict=user_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: {
+          user_id: userId,
+          plan: existing?.plan || 'free',
+          total_units: nextTotal,
+          units_remaining: nextRemaining,
+          billing_period: existing?.billing_period || 'monthly',
+          reset_date: existing?.reset_date || 'Daily 12:00 AM IST',
+          status: existing?.status || 'active',
+          expires_at: existing?.expires_at || null,
+          provider: existing?.provider || 'free',
+          last_daily_reset: existing?.last_daily_reset || todayStr,
+          updated_at: now.toISOString(),
+        },
+      });
+
+      return res.status(200).json({
+        ok: true,
+        subscription: Array.isArray(updated) ? updated[0] : updated,
+      });
+    }
+
+    if (action === 'set_status') {
+      const nextStatus = body.status === 'suspended' ? 'suspended' : 'active';
+      const updated = await supabaseAdminRequest(
+        `subscriptions?user_id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: {
+            status: nextStatus,
+            updated_at: now.toISOString(),
+          },
+        }
+      );
+
+      if (!Array.isArray(updated) || updated.length === 0) {
+        const created = await supabaseAdminRequest('subscriptions?on_conflict=user_id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+          body: {
+            user_id: userId,
+            plan: 'free',
+            total_units: 15,
+            units_remaining: 15,
+            billing_period: 'monthly',
+            reset_date: 'Daily 12:00 AM IST',
+            status: nextStatus,
+            provider: 'free',
+            last_daily_reset: todayStr,
+            updated_at: now.toISOString(),
+          },
+        });
+        return res.status(200).json({
+          ok: true,
+          subscription: Array.isArray(created) ? created[0] : created,
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        subscription: updated[0],
+      });
+    }
+
+    const plan =
+      body.plan === 'premium' ? 'premium' : body.plan === 'pro' ? 'pro' : body.plan === 'free' ? 'free' : null;
+    const billingPeriod = body.billingPeriod === 'yearly' ? 'yearly' : 'monthly';
+
+    if (!plan) {
+      return res.status(400).json({ error: 'Missing valid plan' });
+    }
+
+    const defaultUnits = plan === 'premium' ? 9999 : plan === 'pro' ? 500 : 15;
     const totalUnits =
       typeof body.totalUnits === 'number' && body.totalUnits > 0 ? Math.floor(body.totalUnits) : defaultUnits;
     const unitsRemaining =

@@ -19,8 +19,8 @@ create table if not exists public.profiles (
 create table if not exists public.subscriptions (
   user_id uuid references auth.users on delete cascade primary key,
   plan text not null default 'free',
-  units_remaining integer not null default 50,
-  total_units integer not null default 50,
+  units_remaining integer not null default 25,
+  total_units integer not null default 25,
   billing_period text not null default 'monthly',
   reset_date text not null default 'Daily 12:00 AM IST',
   status text not null default 'active',
@@ -134,7 +134,7 @@ begin
   on conflict (id) do nothing;
 
   insert into public.subscriptions (user_id, plan, units_remaining, total_units, status, provider)
-  values (new.id, 'free', 50, 50, 'active', 'free')
+  values (new.id, 'free', 25, 25, 'active', 'free')
   on conflict (user_id) do nothing;
 
   return new;
@@ -162,17 +162,21 @@ begin
   end if;
 
   insert into public.subscriptions (user_id, plan, units_remaining, total_units, status, provider, last_daily_reset)
-  values (uid, 'free', 50, 50, 'active', 'free', today_ist)
+  values (uid, 'free', 25, 25, 'active', 'free', today_ist)
   on conflict (user_id) do nothing;
 
   select * into sub_row from public.subscriptions where user_id = uid for update;
+
+  if sub_row.status = 'suspended' then
+    return sub_row;
+  end if;
 
   -- Downgrade expired paid subscription automatically
   if sub_row.plan in ('pro', 'premium') and sub_row.expires_at is not null and sub_row.expires_at < now() then
     update public.subscriptions
     set plan = 'free',
-        total_units = 50,
-        units_remaining = 50,
+        total_units = 15,
+        units_remaining = 15,
         status = 'expired',
         provider = 'free',
         reset_date = 'Daily 12:00 AM IST',
@@ -183,10 +187,11 @@ begin
     return sub_row;
   end if;
 
-  -- Daily credit reset at 12:00 AM IST
+  -- Daily credit reset at 12:00 AM IST (Day-1 keeps 25 welcome bonus; Day-2+ Free resets to 15/day)
   if sub_row.last_daily_reset < today_ist then
     update public.subscriptions
-    set units_remaining = sub_row.total_units,
+    set total_units = case when sub_row.plan = 'free' then 15 else sub_row.total_units end,
+        units_remaining = case when sub_row.plan = 'free' then 15 else sub_row.total_units end,
         last_daily_reset = today_ist,
         updated_at = now()
     where user_id = uid
@@ -207,6 +212,19 @@ declare
   sub_row public.subscriptions;
 begin
   sub_row := public.refresh_subscription_status();
+
+  if sub_row.status = 'suspended' then
+    return jsonb_build_object(
+      'allowed', false,
+      'status', 'suspended',
+      'plan', sub_row.plan,
+      'units_remaining', 0,
+      'total_units', sub_row.total_units,
+      'billing_period', sub_row.billing_period,
+      'reset_date', sub_row.reset_date,
+      'expires_at', sub_row.expires_at
+    );
+  end if;
 
   if sub_row.plan = 'premium' then
     return jsonb_build_object(

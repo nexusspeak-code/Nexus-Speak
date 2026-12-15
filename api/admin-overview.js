@@ -71,8 +71,8 @@ export default async function handler(req, res) {
         targetLanguage: prof.target_language,
         createdAt: prof.created_at,
         plan: sub?.plan || 'free',
-        unitsRemaining: typeof sub?.units_remaining === 'number' ? sub.units_remaining : 50,
-        totalUnits: typeof sub?.total_units === 'number' ? sub.total_units : 50,
+        unitsRemaining: typeof sub?.units_remaining === 'number' ? sub.units_remaining : 15,
+        totalUnits: typeof sub?.total_units === 'number' ? sub.total_units : 15,
         billingPeriod: sub?.billing_period || 'monthly',
         status: sub?.status || 'active',
         provider: sub?.provider || 'free',
@@ -84,19 +84,67 @@ export default async function handler(req, res) {
     const paidOrders = orderList.filter((o) => o.status === 'PAID');
     const totalRevenueInr = paidOrders.reduce((acc, o) => acc + Number(o.amount_inr || 0), 0);
 
+    const now = Date.now();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
     const planCounts = { free: 0, pro: 0, premium: 0 };
+    let suspendedUsersCount = 0;
+    let expiringSoonCount = 0;
     for (const u of users) {
       if (u.plan === 'premium') planCounts.premium += 1;
       else if (u.plan === 'pro') planCounts.pro += 1;
       else planCounts.free += 1;
+
+      if (u.status === 'suspended') suspendedUsersCount += 1;
+      if ((u.plan === 'pro' || u.plan === 'premium') && u.expiresAt) {
+        const expMs = new Date(u.expiresAt).getTime();
+        if (!Number.isNaN(expMs) && expMs > now && expMs - now <= sevenDaysMs) {
+          expiringSoonCount += 1;
+        }
+      }
     }
 
     const modeBreakdown = { transcribe: 0, translate: 0, rewrite: 0 };
+    const langCounts = new Map();
     for (const t of txList) {
       if (t.mode === 'transcribe') modeBreakdown.transcribe += 1;
       else if (t.mode === 'rewrite') modeBreakdown.rewrite += 1;
       else modeBreakdown.translate += 1;
+
+      const lang = t.source_language || 'unknown';
+      langCounts.set(lang, (langCounts.get(lang) || 0) + 1);
     }
+
+    const topLanguages = Array.from(langCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([language, count]) => ({ language, count }));
+
+    // Last 7 days revenue (IST)
+    const dailyRevenueMap = new Map();
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date(now - i * 24 * 60 * 60 * 1000);
+      const label = d.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+      });
+      dailyRevenueMap.set(label, { date: label, amountInr: 0, count: 0 });
+    }
+    for (const o of paidOrders) {
+      const dt = new Date(o.paid_at || o.created_at);
+      if (Number.isNaN(dt.getTime())) continue;
+      const label = dt.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+      });
+      if (dailyRevenueMap.has(label)) {
+        const entry = dailyRevenueMap.get(label);
+        entry.amountInr += Number(o.amount_inr || 0);
+        entry.count += 1;
+      }
+    }
+    const dailyRevenue = Array.from(dailyRevenueMap.values());
 
     const enrichedOrders = orderList.map((o) => ({
       orderId: o.order_id,
@@ -122,7 +170,11 @@ export default async function handler(req, res) {
         paidOrdersCount: paidOrders.length,
         totalRevenueInr,
         recentTranscriptionsCount: txList.length,
+        suspendedUsersCount,
+        expiringSoonCount,
         modeBreakdown,
+        topLanguages,
+        dailyRevenue,
       },
       users,
       orders: enrichedOrders,

@@ -13,6 +13,10 @@ import {
   LogOut,
   Receipt,
   Crown,
+  Download,
+  PlusCircle,
+  Ban,
+  BarChart3,
 } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 import { resolveApiBaseUrl } from '../services/billingService';
@@ -58,7 +62,11 @@ interface AdminOverviewData {
     paidOrdersCount: number;
     totalRevenueInr: number;
     recentTranscriptionsCount: number;
+    suspendedUsersCount?: number;
+    expiringSoonCount?: number;
     modeBreakdown: { transcribe: number; translate: number; rewrite: number };
+    topLanguages?: Array<{ language: string; count: number }>;
+    dailyRevenue?: Array<{ date: string; amountInr: number; count: number }>;
   };
   users: AdminUserRow[];
   orders: AdminOrderRow[];
@@ -81,8 +89,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [activeTab, setActiveTab] = useState<'users' | 'orders'>('users');
   const [searchQuery, setSearchQuery] = useState('');
-  const [planFilter, setPlanFilter] = useState<'all' | 'free' | 'pro' | 'premium'>('all');
+  const [planFilter, setPlanFilter] = useState<'all' | 'free' | 'pro' | 'premium' | 'expiring' | 'suspended'>('all');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'PAID' | 'PENDING' | 'FAILED'>('all');
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
   const loadOverview = useCallback(async () => {
@@ -134,10 +144,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     void loadOverview();
   }, [loadOverview]);
 
-  const handleUpdateUserPlan = async (
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 3000);
+  };
+
+  const callAdminSubscriptionApi = async (
     userId: string,
-    plan: 'free' | 'pro' | 'premium',
-    billingPeriod: 'monthly' | 'yearly' = 'monthly'
+    payload: Record<string, unknown>,
+    successMsg: string
   ) => {
     setUpdatingUserId(userId);
     setErrorMsg('');
@@ -155,7 +170,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ userId, plan, billingPeriod }),
+        body: JSON.stringify({ userId, ...payload }),
       });
 
       const json = await res.json();
@@ -163,13 +178,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         throw new Error(json?.error || 'Failed to update subscription');
       }
 
-      setToastMsg(`Updated plan to ${plan.toUpperCase()} (${billingPeriod})`);
-      setTimeout(() => setToastMsg(''), 3000);
+      showToast(successMsg);
       await loadOverview();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Update failed.');
     } finally {
       setUpdatingUserId(null);
+    }
+  };
+
+  const handleUpdateUserPlan = (
+    userId: string,
+    plan: 'free' | 'pro' | 'premium',
+    billingPeriod: 'monthly' | 'yearly' = 'monthly'
+  ) => callAdminSubscriptionApi(userId, { action: 'set_plan', plan, billingPeriod }, `Updated plan to ${plan.toUpperCase()} (${billingPeriod})`);
+
+  const handleAddBonusUnits = (userId: string, bonusUnits: number) =>
+    callAdminSubscriptionApi(userId, { action: 'add_bonus', bonusUnits }, `Added +${bonusUnits} bonus credits`);
+
+  const handleToggleSuspend = (userId: string, currentlySuspended: boolean) => {
+    const nextStatus = currentlySuspended ? 'active' : 'suspended';
+    return callAdminSubscriptionApi(
+      userId,
+      { action: 'set_status', status: nextStatus },
+      currentlySuspended ? 'User reactivated' : 'User suspended'
+    );
+  };
+
+  const handleVerifyOrder = async (orderId: string) => {
+    setVerifyingOrderId(orderId);
+    setErrorMsg('');
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        throw new Error('Session expired. Please sign in again.');
+      }
+      const apiBase = resolveApiBaseUrl();
+      const res = await fetch(`${apiBase}/api/cashfree-verify-order`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ orderId }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || 'Failed to verify order');
+      }
+      showToast(json.paid ? `Order ${orderId} verified as PAID & activated!` : `Order status: ${json.status}`);
+      await loadOverview();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Order verification failed.');
+    } finally {
+      setVerifyingOrderId(null);
     }
   };
 
@@ -238,7 +301,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }
 
   const filteredUsers = (data?.users || []).filter((u) => {
-    const matchesPlan = planFilter === 'all' || u.plan === planFilter;
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const isExpiringSoon =
+      (u.plan === 'pro' || u.plan === 'premium') &&
+      Boolean(u.expiresAt) &&
+      new Date(u.expiresAt as string).getTime() - Date.now() <= sevenDaysMs &&
+      new Date(u.expiresAt as string).getTime() > Date.now();
+
+    const matchesPlan =
+      planFilter === 'all' ||
+      (planFilter === 'suspended' ? u.status === 'suspended' : planFilter === 'expiring' ? isExpiringSoon : u.plan === planFilter);
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
       !q ||
@@ -248,13 +320,71 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   });
 
   const filteredOrders = (data?.orders || []).filter((o) => {
+    const isFailed = o.status === 'FAILED' || o.status === 'EXPIRED' || o.status === 'TERMINATED';
+    const matchesStatus =
+      orderStatusFilter === 'all' ||
+      (orderStatusFilter === 'PAID'
+        ? o.status === 'PAID'
+        : orderStatusFilter === 'FAILED'
+        ? isFailed
+        : o.status !== 'PAID' && !isFailed);
     const q = searchQuery.trim().toLowerCase();
-    return (
+    const matchesQuery =
       !q ||
       o.userEmail.toLowerCase().includes(q) ||
-      o.orderId.toLowerCase().includes(q)
-    );
+      o.orderId.toLowerCase().includes(q);
+    return matchesStatus && matchesQuery;
   });
+
+  const handleExportCsv = () => {
+    const escapeCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    let rows: string[][] = [];
+    let filename = 'nexus-speak-export.csv';
+
+    if (activeTab === 'users') {
+      filename = `nexus-speak-users-${new Date().toISOString().slice(0, 10)}.csv`;
+      rows = [
+        ['Email', 'Name', 'Plan', 'Status', 'Credits Remaining', 'Total Credits', 'Provider', 'Reset / Expiry', 'Created At'],
+        ...filteredUsers.map((u) => [
+          u.email,
+          u.fullName,
+          u.plan,
+          u.status,
+          String(u.unitsRemaining),
+          String(u.totalUnits),
+          u.provider,
+          u.resetDate,
+          u.createdAt,
+        ]),
+      ];
+    } else {
+      filename = `nexus-speak-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+      rows = [
+        ['Order ID', 'User Email', 'Plan', 'Billing Period', 'Amount INR', 'Status', 'CF Payment ID', 'Created At', 'Paid At'],
+        ...filteredOrders.map((o) => [
+          o.orderId,
+          o.userEmail,
+          o.plan,
+          o.billingPeriod,
+          String(o.amountInr),
+          o.status,
+          o.cfPaymentId || '',
+          o.createdAt,
+          o.paidAt || '',
+        ]),
+      ];
+    }
+
+    const csv = rows.map((r) => r.map(escapeCell).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rows.length - 1} rows to CSV`);
+  };
 
   return (
     <div
@@ -459,6 +589,100 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      {/* Visual Analytics Bars (Modes, Top Languages, 7-Day Revenue) */}
+      {data && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gap: '12px',
+          }}
+        >
+          {/* Mode Breakdown Bars */}
+          <div className="nexus-card" style={{ padding: '14px', background: 'var(--bg-surface-elevated)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>FEATURE USAGE BREAKDOWN</span>
+              <BarChart3 size={14} style={{ color: '#818cf8' }} />
+            </div>
+            {(['translate', 'transcribe', 'rewrite'] as const).map((modeKey) => {
+              const total = Math.max(1, data.stats.recentTranscriptionsCount);
+              const val = data.stats.modeBreakdown[modeKey];
+              const pct = Math.round((val / total) * 100);
+              const barColor = modeKey === 'translate' ? '#818cf8' : modeKey === 'transcribe' ? 'var(--accent-emerald)' : '#c084fc';
+              return (
+                <div key={modeKey} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
+                    <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{modeKey}</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{val} ({pct}%)</span>
+                  </div>
+                  <div style={{ height: '6px', borderRadius: '99px', background: 'var(--bg-muted)', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: '99px' }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Top Languages */}
+          <div className="nexus-card" style={{ padding: '14px', background: 'var(--bg-surface-elevated)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>TOP SPOKEN LANGUAGES</span>
+              <Mic size={14} style={{ color: 'var(--accent-emerald)' }} />
+            </div>
+            {(data.stats.topLanguages || []).length === 0 ? (
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>No voice activity recorded yet.</div>
+            ) : (
+              (data.stats.topLanguages || []).map((item) => {
+                const maxLang = Math.max(1, data.stats.topLanguages?.[0]?.count || 1);
+                const pct = Math.round((item.count / maxLang) * 100);
+                return (
+                  <div key={item.language} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
+                      <span style={{ fontWeight: 600 }}>{item.language}</span>
+                      <span style={{ color: 'var(--text-muted)' }}>{item.count}</span>
+                    </div>
+                    <div style={{ height: '6px', borderRadius: '99px', background: 'var(--bg-muted)', overflow: 'hidden' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent-emerald)', borderRadius: '99px' }} />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* 7-Day Revenue Trend */}
+          <div className="nexus-card" style={{ padding: '14px', background: 'var(--bg-surface-elevated)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>LAST 7 DAYS REVENUE (INR)</span>
+              <IndianRupee size={14} style={{ color: '#fbbf24' }} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', height: '74px', paddingTop: '6px' }}>
+              {(data.stats.dailyRevenue || []).map((d) => {
+                const maxRev = Math.max(1, ...(data.stats.dailyRevenue || []).map((x) => x.amountInr));
+                const hPct = d.amountInr > 0 ? Math.max(14, Math.round((d.amountInr / maxRev) * 100)) : 6;
+                return (
+                  <div key={d.date} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', height: '100%', justifyContent: 'flex-end' }}>
+                    <div
+                      title={`${d.date}: ₹${d.amountInr} (${d.count} orders)`}
+                      style={{
+                        width: '100%',
+                        height: `${hPct}%`,
+                        borderRadius: '4px',
+                        background: d.amountInr > 0 ? '#fbbf24' : 'var(--bg-muted)',
+                      }}
+                    />
+                    <span style={{ fontSize: '9.5px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{d.date.split(' ')[0]}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+              Expiring soon (7d): <strong>{data.stats.expiringSoonCount || 0}</strong> • Suspended: <strong>{data.stats.suspendedUsersCount || 0}</strong>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Tabs + Search Bar */}
       <div
         style={{
@@ -523,7 +747,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             />
           </div>
 
-          {activeTab === 'users' && (
+          {activeTab === 'users' ? (
             <select
               value={planFilter}
               onChange={(e) => setPlanFilter(e.target.value as any)}
@@ -541,8 +765,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <option value="free">Free</option>
               <option value="pro">Pro</option>
               <option value="premium">Premium</option>
+              <option value="expiring">Expiring (7d)</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          ) : (
+            <select
+              value={orderStatusFilter}
+              onChange={(e) => setOrderStatusFilter(e.target.value as any)}
+              style={{
+                padding: '8px 10px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                fontSize: '12px',
+                fontWeight: 600,
+              }}
+            >
+              <option value="all">All Status</option>
+              <option value="PAID">PAID</option>
+              <option value="PENDING">PENDING</option>
+              <option value="FAILED">FAILED</option>
             </select>
           )}
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '8px 11px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--bg-surface-elevated)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-primary)',
+              fontSize: '12px',
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Download size={13} />
+            <span>CSV</span>
+          </button>
         </div>
       </div>
 
@@ -600,6 +866,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       >
                         {u.plan}
                       </span>
+                      {u.status === 'suspended' && (
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 800,
+                            padding: '2px 8px',
+                            borderRadius: 'var(--radius-full)',
+                            background: 'rgba(244, 63, 94, 0.16)',
+                            color: '#fb7185',
+                          }}
+                        >
+                          SUSPENDED
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
                       {u.fullName} • {u.plan === 'premium' ? 'Unlimited' : `${u.unitsRemaining}/${u.totalUnits} credits`} •{' '}
@@ -621,7 +901,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      Free (50)
+                      Free (15)
                     </button>
                     <button
                       type="button"
@@ -670,6 +950,69 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <Sparkles size={11} style={{ display: 'inline', marginRight: '3px' }} />
                       1Yr
                     </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleAddBonusUnits(u.id, 25)}
+                      title="Add +25 bonus units"
+                      style={{
+                        padding: '6px 9px',
+                        borderRadius: 'var(--radius-full)',
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        color: 'var(--accent-emerald)',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                      }}
+                    >
+                      <PlusCircle size={11} />
+                      25
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleAddBonusUnits(u.id, 50)}
+                      title="Add +50 bonus units"
+                      style={{
+                        padding: '6px 9px',
+                        borderRadius: 'var(--radius-full)',
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        color: 'var(--accent-emerald)',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                      }}
+                    >
+                      <PlusCircle size={11} />
+                      50
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleToggleSuspend(u.id, u.status === 'suspended')}
+                      title={u.status === 'suspended' ? 'Reactivate user' : 'Suspend user'}
+                      style={{
+                        padding: '6px 9px',
+                        borderRadius: 'var(--radius-full)',
+                        background: u.status === 'suspended' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.12)',
+                        border: u.status === 'suspended' ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(244, 63, 94, 0.35)',
+                        color: u.status === 'suspended' ? 'var(--accent-emerald)' : '#fb7185',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                      }}
+                    >
+                      <Ban size={11} />
+                      {u.status === 'suspended' ? 'Unblock' : 'Block'}
+                    </button>
                   </div>
                 </div>
               );
@@ -712,25 +1055,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '15px', fontWeight: 800 }}>₹{ord.amountInr}</div>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        fontSize: '10px',
-                        fontWeight: 800,
-                        padding: '2px 8px',
-                        borderRadius: 'var(--radius-full)',
-                        background: isPaid
-                          ? 'rgba(16, 185, 129, 0.16)'
-                          : isFailed
-                          ? 'rgba(244, 63, 94, 0.15)'
-                          : 'rgba(245, 158, 11, 0.15)',
-                        color: isPaid ? 'var(--accent-emerald)' : isFailed ? '#fb7185' : '#fbbf24',
-                      }}
-                    >
-                      {ord.status}
-                    </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    {!isPaid && (
+                      <button
+                        type="button"
+                        disabled={verifyingOrderId === ord.orderId}
+                        onClick={() => void handleVerifyOrder(ord.orderId)}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 'var(--radius-full)',
+                          background: 'rgba(99, 102, 241, 0.14)',
+                          border: '1px solid rgba(99, 102, 241, 0.35)',
+                          color: '#818cf8',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {verifyingOrderId === ord.orderId ? 'Checking...' : 'Verify'}
+                      </button>
+                    )}
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '15px', fontWeight: 800 }}>₹{ord.amountInr}</div>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          fontSize: '10px',
+                          fontWeight: 800,
+                          padding: '2px 8px',
+                          borderRadius: 'var(--radius-full)',
+                          background: isPaid
+                            ? 'rgba(16, 185, 129, 0.16)'
+                            : isFailed
+                            ? 'rgba(244, 63, 94, 0.15)'
+                            : 'rgba(245, 158, 11, 0.15)',
+                          color: isPaid ? 'var(--accent-emerald)' : isFailed ? '#fb7185' : '#fbbf24',
+                        }}
+                      >
+                        {ord.status}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );

@@ -1,6 +1,7 @@
 // Vercel Serverless Function: POST /api/cashfree-verify-order
 import {
   activatePaidOrder,
+  getAllowedAdminEmails,
   getCashfreeConfig,
   setCorsHeaders,
   supabaseAdminRequest,
@@ -40,13 +41,14 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Payment order not found' });
     }
 
-    if (localOrder.user_id !== user.id) {
+    const isAdmin = getAllowedAdminEmails().includes(String(user.email || '').toLowerCase());
+    if (localOrder.user_id !== user.id && !isAdmin) {
       return res.status(403).json({ error: 'You are not authorized to verify this order' });
     }
 
     if (localOrder.status === 'PAID') {
       const subs = await supabaseAdminRequest(
-        `subscriptions?user_id=eq.${encodeURIComponent(user.id)}&select=*`,
+        `subscriptions?user_id=eq.${encodeURIComponent(localOrder.user_id)}&select=*`,
         { method: 'GET' }
       );
       return res.status(200).json({

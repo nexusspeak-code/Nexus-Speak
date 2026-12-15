@@ -389,8 +389,8 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
               </h2>
               <ul style={{ paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <li>
-                  <strong>Free Tier (₹0 / month):</strong> Includes 50 daily processing credits (resets daily at 12:00 AM
-                  IST).
+                  <strong>Free Tier (₹0 / month):</strong> Includes 25 welcome bonus credits on Day 1, then 15 daily
+                  processing credits from Day 2 onwards (resets daily at 12:00 AM IST).
                 </li>
                 <li>
                   <strong>Pro Plan (₹199 / month or ₹1,799 / year):</strong> Includes 500 daily processing credits, 4 AI
@@ -458,7 +458,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({
                   </a>{' '}
                   to cancel any recurring mandate prior to the renewal date.
                 </li>
-                <li>After expiry, your account automatically reverts to the Free Starter tier (50 credits/day).</li>
+                <li>After expiry, your account automatically reverts to the Free Starter tier (15 credits/day).</li>
               </ul>
             </section>
 

@@ -58,10 +58,11 @@ export function mapSubscriptionRow(row: any): SubscriptionState {
 
   return {
     plan: row?.plan === 'pro' || row?.plan === 'premium' ? row.plan : 'free',
-    unitsRemaining: typeof row?.units_remaining === 'number' ? row.units_remaining : 50,
-    totalUnits: typeof row?.total_units === 'number' ? row.total_units : 50,
+    unitsRemaining: typeof row?.units_remaining === 'number' ? row.units_remaining : 15,
+    totalUnits: typeof row?.total_units === 'number' ? row.total_units : 15,
     billingPeriod: row?.billing_period === 'yearly' ? 'yearly' : 'monthly',
     resetDate: resetLabel,
+    status: row?.status ? String(row.status) : 'active',
     expiresAt,
     provider: row?.provider ? String(row.provider) : undefined,
     lastOrderId: row?.last_order_id ? String(row.last_order_id) : undefined,
