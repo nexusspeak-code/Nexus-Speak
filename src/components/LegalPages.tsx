@@ -90,6 +90,7 @@ export const LegalLinksFooter: React.FC<{
                 onOpenLegalPage(item.slug);
               }
             }}
+            
             style={{
               color: 'var(--text-secondary)',
               textDecoration: 'underline',

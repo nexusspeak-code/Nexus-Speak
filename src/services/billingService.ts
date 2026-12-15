@@ -218,23 +218,46 @@ export async function startCashfreeSubscriptionCheckout(params: {
       window.location.hostname === 'appassets.androidplatform.net');
   const returnOrigin = isAndroidLocal ? DEFAULT_VERCEL_API : window.location.origin;
 
-  const createRes = await fetch(`${apiBase}/api/cashfree-create-order`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      plan: params.plan,
-      billingPeriod: params.billingPeriod,
-      customerPhone: params.customerPhone,
-      returnOrigin,
-    }),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  let createRes: Response;
+  try {
+    createRes = await fetch(`${apiBase}/api/cashfree-create-order`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        plan: params.plan,
+        billingPeriod: params.billingPeriod,
+        customerPhone: params.customerPhone,
+        returnOrigin,
+      }),
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err?.name === 'AbortError') {
+      throw new Error('Payment server timed out. Please check your internet connection and retry.');
+    }
+    throw new Error(err?.message || 'Network error while reaching payment server.');
+  }
+  clearTimeout(timeoutId);
 
-  const orderData = await createRes.json();
+  const rawText = await createRes.text();
+  let orderData: any = {};
+  try {
+    orderData = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    orderData = {};
+  }
+
   if (!createRes.ok || !orderData.paymentSessionId) {
-    throw new Error(orderData?.error || 'Unable to start Cashfree checkout.');
+    throw new Error(
+      orderData?.error ||
+        `Unable to start Cashfree checkout (HTTP ${createRes.status}). Check Vercel Cashfree keys & Redeploy.`
+    );
   }
 
   const CashfreeConstructor = await ensureCashfreeSdkLoaded();
@@ -244,7 +267,7 @@ export async function startCashfreeSubscriptionCheckout(params: {
 
   const checkoutResult = await cashfree.checkout({
     paymentSessionId: orderData.paymentSessionId,
-    redirectTarget: '_modal',
+    redirectTarget: isAndroidLocal ? '_self' : '_modal',
   });
 
   if (checkoutResult?.error) {

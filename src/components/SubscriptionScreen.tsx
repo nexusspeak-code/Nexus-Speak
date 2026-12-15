@@ -117,24 +117,63 @@ export const SubscriptionScreen: React.FC<SubscriptionScreenProps> = ({
         </div>
       )}
 
-      {/* Payment / Config error banner */}
+      {/* Payment / Config error banner (always visible as floating bar + top card) */}
       {billingError && (
-        <div
-          className="nexus-card"
-          style={{
-            padding: '12px 14px',
-            border: '1px solid rgba(244, 63, 94, 0.4)',
-            background: 'rgba(244, 63, 94, 0.08)',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '10px',
-            fontSize: '12px',
-            color: 'var(--text-primary)',
-          }}
-        >
-          <AlertCircle size={16} style={{ color: '#fb7185', flexShrink: 0, marginTop: '1px' }} />
-          <span>{billingError}</span>
-        </div>
+        <>
+          <div
+            role="alert"
+            style={{
+              position: 'fixed',
+              bottom: '76px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: 'calc(100% - 32px)',
+              maxWidth: '460px',
+              zIndex: 95,
+              padding: '12px 14px',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid rgba(244, 63, 94, 0.55)',
+              background: 'rgba(24, 12, 18, 0.96)',
+              color: '#fecdd3',
+              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.45)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: '10px',
+              fontSize: '12.5px',
+              lineHeight: 1.45,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+              <AlertCircle size={16} style={{ color: '#fb7185', flexShrink: 0, marginTop: '2px' }} />
+              <span>{billingError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBillingError('')}
+              aria-label="Dismiss error"
+              style={{ color: '#fda4af', padding: '2px', flexShrink: 0 }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div
+            className="nexus-card"
+            style={{
+              padding: '12px 14px',
+              border: '1px solid rgba(244, 63, 94, 0.4)',
+              background: 'rgba(244, 63, 94, 0.08)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '10px',
+              fontSize: '12px',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <AlertCircle size={16} style={{ color: '#fb7185', flexShrink: 0, marginTop: '1px' }} />
+            <span>{billingError}</span>
+          </div>
+        </>
       )}
 
       {/* Header */}

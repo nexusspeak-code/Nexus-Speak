@@ -110,8 +110,9 @@ export default async function handler(req, res) {
 
     const cfData = await cfResponse.json();
     if (!cfResponse.ok || !cfData.payment_session_id) {
+      const cfReason = cfData?.message || cfData?.code || 'Cashfree rejected order creation';
       return res.status(cfResponse.status >= 400 ? cfResponse.status : 502).json({
-        error: cfData.message || 'Cashfree rejected order creation',
+        error: `Cashfree (${mode}): ${cfReason}`,
         details: cfData,
       });
     }
