@@ -249,3 +249,30 @@ export async function activatePaidOrder({
   const subscription = Array.isArray(upsertedSubs) ? upsertedSubs[0] : upsertedSubs;
   return { found: true, alreadyPaid: false, order, subscription };
 }
+
+export function getAllowedAdminEmails() {
+  const raw = process.env.ADMIN_EMAILS || 'nexusspeak@gmail.com';
+  return raw
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export async function verifyAdminUser(req) {
+  const authResult = await verifySupabaseBearerUser(req);
+  if (authResult.error) {
+    return authResult;
+  }
+
+  const email = String(authResult.user?.email || '').trim().toLowerCase();
+  const allowed = getAllowedAdminEmails();
+  if (!email || !allowed.includes(email)) {
+    return {
+      error: 'Access denied. Admin privileges required.',
+      status: 403,
+    };
+  }
+
+  return authResult;
+}
+

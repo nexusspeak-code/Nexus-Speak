@@ -72,6 +72,19 @@ const ShareModal = lazy(() =>
 const LegalPages = lazy(() =>
   import('./components/LegalPages').then((m) => ({ default: m.LegalPages }))
 );
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+
+function isAdminPath(pathname: string, search = ''): boolean {
+  const clean = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+  if (clean === '/admin') return true;
+  if (search) {
+    const params = new URLSearchParams(search);
+    if ((params.get('page') || '').toLowerCase() === 'admin') return true;
+  }
+  return false;
+}
 
 export const App: React.FC = () => {
   // Authentication States (Mandatory Login)
@@ -101,6 +114,10 @@ export const App: React.FC = () => {
   const [legalPage, setLegalPage] = useState<LegalPageSlug | null>(() => {
     if (typeof window === 'undefined') return null;
     return resolveLegalSlug(window.location.pathname, window.location.search);
+  });
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isAdminPath(window.location.pathname, window.location.search);
   });
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('studio');
   const [isPhonePreview, setIsPhonePreview] = useState<boolean>(false);
@@ -285,10 +302,19 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onPopState = () => {
       setLegalPage(resolveLegalSlug(window.location.pathname, window.location.search));
+      setIsAdminRoute(isAdminPath(window.location.pathname, window.location.search));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  const closeAdminRoute = () => {
+    setIsAdminRoute(false);
+    if (typeof window !== 'undefined') {
+      const targetUrl = isNativeAndroidApp() ? window.location.pathname : '/';
+      window.history.pushState({}, '', targetUrl);
+    }
+  };
 
   const openLegalPage = (slug: LegalPageSlug) => {
     setLegalPage(slug);
@@ -653,6 +679,14 @@ export const App: React.FC = () => {
               onOpenLegalPage={openLegalPage}
             />
           </div>
+        ) : isAdminRoute ? (
+          <Suspense fallback={null}>
+            <AdminDashboard
+              currentUserEmail={user.email}
+              onBackToApp={closeAdminRoute}
+              onSignOut={handleSignOut}
+            />
+          </Suspense>
         ) : (
           <div className="desktop-workspace">
             {/* Desktop Left Sidebar (Automatically hidden on Mobile / APK / Phone Preview) */}
