@@ -250,6 +250,14 @@ export const App: React.FC = () => {
       notifyAndroidAuth(false);
     };
 
+    // Preload lazy screen chunks after initial mount for instant, smooth sidebar switching
+    const preloadTimer = setTimeout(() => {
+      void import('./components/HistoryScreen');
+      void import('./components/SubscriptionScreen');
+      void import('./components/SettingsScreen');
+      void import('./components/KeyboardCompanionModal');
+    }, 600);
+
     const sessionFailsafeTimer = setTimeout(() => {
       if (isMounted) {
         setAuthLoading(false);
@@ -293,6 +301,7 @@ export const App: React.FC = () => {
 
     return () => {
       isMounted = false;
+      clearTimeout(preloadTimer);
       clearTimeout(sessionFailsafeTimer);
       hydrateUserRef.current = null;
       authListener.subscription.unsubscribe();
@@ -724,6 +733,7 @@ export const App: React.FC = () => {
               {/* Scrollable Screen Content */}
               <main className="screen-scroll-container">
                 <div className="desktop-content-inner">
+                  <div key={activeScreen} className="screen-transition-panel">
                   {activeScreen === 'studio' && (
                     <>
                       {currentRecord ? (
@@ -821,6 +831,7 @@ export const App: React.FC = () => {
                       />
                     </Suspense>
                   )}
+                  </div>
                 </div>
               </main>
 

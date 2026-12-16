@@ -401,12 +401,14 @@ input, textarea, select {
   justify-content: space-between;
   padding: 10px 12px;
   border-radius: var(--radius-md);
+  border: 1px solid transparent;
   color: var(--text-secondary);
   font-size: 13.5px;
   font-weight: 600;
-  transition: all var(--transition-fast);
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease, transform 120ms ease;
   width: 100%;
   text-align: left;
+  cursor: pointer;
 }
 
 .sidebar-nav-btn:hover {
@@ -414,16 +416,38 @@ input, textarea, select {
   color: var(--text-primary);
 }
 
+.sidebar-nav-btn:active {
+  transform: scale(0.985);
+}
+
 .sidebar-nav-btn.active {
   background: linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(124, 58, 237, 0.12) 100%);
   color: #818cf8;
-  border: 1px solid rgba(129, 140, 248, 0.28);
+  border-color: rgba(129, 140, 248, 0.28);
 }
 
 [data-theme="light"] .sidebar-nav-btn.active {
   background: linear-gradient(135deg, rgba(99, 102, 241, 0.14) 0%, rgba(168, 85, 247, 0.12) 100%);
   color: #4f46e5;
-  border: 1px solid rgba(99, 102, 241, 0.28);
+  border-color: rgba(99, 102, 241, 0.28);
+}
+
+@keyframes screenFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.screen-transition-panel {
+  animation: screenFadeIn 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 
 [data-theme="light"] .sidebar-count-pill {
