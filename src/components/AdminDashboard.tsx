@@ -388,6 +388,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   return (
     <div
+      className="hide-scrollbar"
       style={{
         flex: 1,
         width: '100%',

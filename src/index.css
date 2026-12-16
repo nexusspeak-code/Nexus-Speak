@@ -167,6 +167,14 @@ input, textarea, select {
   background: var(--text-muted);
 }
 
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Animations */
 @keyframes pulse-ring {
   0% {
