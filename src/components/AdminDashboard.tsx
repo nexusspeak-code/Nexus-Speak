@@ -17,6 +17,10 @@ import {
   PlusCircle,
   Ban,
   BarChart3,
+  History,
+  Wrench,
+  X,
+  Eye,
 } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 import { resolveApiBaseUrl } from '../services/billingService';
@@ -36,6 +40,18 @@ interface AdminUserRow {
   provider: string;
   expiresAt: string | null;
   resetDate: string;
+  transcriptionsCount?: number;
+  lastActiveAt?: string;
+}
+
+interface AdminAuditRow {
+  id: string;
+  adminEmail: string;
+  action: string;
+  targetUserId: string | null;
+  targetEmail: string | null;
+  details: Record<string, any>;
+  createdAt: string;
 }
 
 interface AdminOrderRow {
@@ -70,6 +86,13 @@ interface AdminOverviewData {
   };
   users: AdminUserRow[];
   orders: AdminOrderRow[];
+  auditLogs?: AdminAuditRow[];
+  maintenanceMode?: {
+    enabled: boolean;
+    message: string;
+    updatedBy?: string | null;
+    updatedAt?: string | null;
+  };
 }
 
 interface AdminDashboardProps {
@@ -87,12 +110,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [isForbidden, setIsForbidden] = useState(false);
   const [data, setData] = useState<AdminOverviewData | null>(null);
-  const [activeTab, setActiveTab] = useState<'users' | 'orders'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'orders' | 'audit'>('users');
   const [searchQuery, setSearchQuery] = useState('');
-  const [planFilter, setPlanFilter] = useState<'all' | 'free' | 'pro' | 'premium' | 'expiring' | 'suspended'>('all');
+  const [planFilter, setPlanFilter] = useState<'all' | 'free' | 'pro' | 'premium' | 'expiring' | 'suspended' | 'power'>('all');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'PAID' | 'PENDING' | 'FAILED'>('all');
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
+  const [selectedUser, setSelectedUser] = useState<AdminUserRow | null>(null);
+  const [maintenanceEnabled, setMaintenanceEnabled] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState('Server upgrade in progress. We will be back shortly.');
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
   const loadOverview = useCallback(async () => {
@@ -133,6 +160,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
 
       setData(json as AdminOverviewData);
+      if (json?.maintenanceMode) {
+        setMaintenanceEnabled(Boolean(json.maintenanceMode.enabled));
+        if (json.maintenanceMode.message) {
+          setMaintenanceMessage(String(json.maintenanceMode.message));
+        }
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Unable to connect to Admin API.');
     } finally {
@@ -189,20 +222,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleUpdateUserPlan = (
     userId: string,
+    targetEmail: string,
     plan: 'free' | 'pro' | 'premium',
     billingPeriod: 'monthly' | 'yearly' = 'monthly'
-  ) => callAdminSubscriptionApi(userId, { action: 'set_plan', plan, billingPeriod }, `Updated plan to ${plan.toUpperCase()} (${billingPeriod})`);
+  ) =>
+    callAdminSubscriptionApi(
+      userId,
+      { action: 'set_plan', targetEmail, plan, billingPeriod },
+      `Updated plan to ${plan.toUpperCase()} (${billingPeriod})`
+    );
 
-  const handleAddBonusUnits = (userId: string, bonusUnits: number) =>
-    callAdminSubscriptionApi(userId, { action: 'add_bonus', bonusUnits }, `Added +${bonusUnits} bonus credits`);
+  const handleAddBonusUnits = (userId: string, targetEmail: string, bonusUnits: number) =>
+    callAdminSubscriptionApi(
+      userId,
+      { action: 'add_bonus', targetEmail, bonusUnits },
+      `Added +${bonusUnits} bonus credits`
+    );
 
-  const handleToggleSuspend = (userId: string, currentlySuspended: boolean) => {
+  const handleToggleSuspend = (userId: string, targetEmail: string, currentlySuspended: boolean) => {
     const nextStatus = currentlySuspended ? 'active' : 'suspended';
     return callAdminSubscriptionApi(
       userId,
-      { action: 'set_status', status: nextStatus },
+      { action: 'set_status', targetEmail, status: nextStatus },
       currentlySuspended ? 'User reactivated' : 'User suspended'
     );
+  };
+
+  const handleSaveMaintenance = async (nextEnabled: boolean) => {
+    setSavingMaintenance(true);
+    setErrorMsg('');
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        throw new Error('Session expired. Please sign in again.');
+      }
+      const apiBase = resolveApiBaseUrl();
+      const res = await fetch(`${apiBase}/api/admin-update-subscription`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'set_maintenance',
+          enabled: nextEnabled,
+          message: maintenanceMessage,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || 'Failed to update maintenance mode');
+      }
+      setMaintenanceEnabled(nextEnabled);
+      showToast(nextEnabled ? 'Maintenance Mode enabled' : 'Maintenance Mode disabled');
+      await loadOverview();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to update maintenance mode.');
+    } finally {
+      setSavingMaintenance(false);
+    }
   };
 
   const handleVerifyOrder = async (orderId: string) => {
@@ -300,23 +379,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     );
   }
 
-  const filteredUsers = (data?.users || []).filter((u) => {
-    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-    const isExpiringSoon =
-      (u.plan === 'pro' || u.plan === 'premium') &&
-      Boolean(u.expiresAt) &&
-      new Date(u.expiresAt as string).getTime() - Date.now() <= sevenDaysMs &&
-      new Date(u.expiresAt as string).getTime() > Date.now();
+  const filteredUsers = (data?.users || [])
+    .filter((u) => {
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      const isExpiringSoon =
+        (u.plan === 'pro' || u.plan === 'premium') &&
+        Boolean(u.expiresAt) &&
+        new Date(u.expiresAt as string).getTime() - Date.now() <= sevenDaysMs &&
+        new Date(u.expiresAt as string).getTime() > Date.now();
 
-    const matchesPlan =
-      planFilter === 'all' ||
-      (planFilter === 'suspended' ? u.status === 'suspended' : planFilter === 'expiring' ? isExpiringSoon : u.plan === planFilter);
+      const matchesPlan =
+        planFilter === 'all' ||
+        planFilter === 'power' ||
+        (planFilter === 'suspended' ? u.status === 'suspended' : planFilter === 'expiring' ? isExpiringSoon : u.plan === planFilter);
+      const q = searchQuery.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
+        u.email.toLowerCase().includes(q) ||
+        u.fullName.toLowerCase().includes(q);
+      return matchesPlan && matchesQuery;
+    })
+    .sort((a, b) =>
+      planFilter === 'power'
+        ? (b.transcriptionsCount || 0) - (a.transcriptionsCount || 0)
+        : 0
+    );
+
+  const filteredAuditLogs = (data?.auditLogs || []).filter((log) => {
     const q = searchQuery.trim().toLowerCase();
-    const matchesQuery =
+    return (
       !q ||
-      u.email.toLowerCase().includes(q) ||
-      u.fullName.toLowerCase().includes(q);
-    return matchesPlan && matchesQuery;
+      log.adminEmail.toLowerCase().includes(q) ||
+      log.action.toLowerCase().includes(q) ||
+      (log.targetEmail || '').toLowerCase().includes(q)
+    );
   });
 
   const filteredOrders = (data?.orders || []).filter((o) => {
@@ -529,6 +625,79 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      {/* Maintenance Mode Control Bar */}
+      {data && (
+        <div
+          className="nexus-card"
+          style={{
+            padding: '12px 14px',
+            background: maintenanceEnabled ? 'rgba(244, 63, 94, 0.08)' : 'var(--bg-surface-elevated)',
+            border: maintenanceEnabled ? '1px solid rgba(244, 63, 94, 0.35)' : '1px solid var(--border-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 260px' }}>
+            <Wrench size={15} style={{ color: maintenanceEnabled ? '#fb7185' : '#818cf8', flexShrink: 0 }} />
+            <span style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              Maintenance Mode:
+            </span>
+            <input
+              type="text"
+              value={maintenanceMessage}
+              onChange={(e) => setMaintenanceMessage(e.target.value)}
+              placeholder="Maintenance notice message..."
+              style={{
+                flex: 1,
+                minWidth: '160px',
+                padding: '6px 10px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-muted)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                fontSize: '12px',
+              }}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              disabled={savingMaintenance}
+              onClick={() => void handleSaveMaintenance(maintenanceEnabled)}
+              style={{
+                padding: '6px 11px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-muted)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                fontSize: '11.5px',
+                fontWeight: 600,
+              }}
+            >
+              Save Msg
+            </button>
+            <button
+              type="button"
+              disabled={savingMaintenance}
+              onClick={() => void handleSaveMaintenance(!maintenanceEnabled)}
+              style={{
+                padding: '6px 13px',
+                borderRadius: 'var(--radius-full)',
+                background: maintenanceEnabled ? '#f43f5e' : 'var(--accent-emerald)',
+                color: '#ffffff',
+                fontSize: '11.5px',
+                fontWeight: 800,
+              }}
+            >
+              {savingMaintenance ? 'Saving...' : maintenanceEnabled ? 'ON (Turn Off)' : 'OFF (Turn On)'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* KPI Cards */}
       {data && (
         <div
@@ -734,6 +903,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <Receipt size={14} />
             <span>Cashfree Orders ({filteredOrders.length})</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('audit')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '8px 14px',
+              borderRadius: 'var(--radius-full)',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              background: activeTab === 'audit' ? 'var(--grad-primary)' : 'var(--bg-surface-elevated)',
+              color: activeTab === 'audit' ? '#ffffff' : 'var(--text-secondary)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <History size={14} />
+            <span>Audit Log ({filteredAuditLogs.length})</span>
+          </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 240px', maxWidth: '420px' }}>
@@ -743,7 +932,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={activeTab === 'users' ? 'Search email or name...' : 'Search email or order ID...'}
+              placeholder={
+                activeTab === 'users'
+                  ? 'Search email or name...'
+                  : activeTab === 'orders'
+                  ? 'Search email or order ID...'
+                  : 'Search admin, action or email...'
+              }
               style={{ flex: 1, background: 'transparent', border: 'none', fontSize: '12.5px' }}
             />
           </div>
@@ -763,13 +958,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }}
             >
               <option value="all">All Plans</option>
+              <option value="power">Top Active (Power)</option>
               <option value="free">Free</option>
               <option value="pro">Pro</option>
               <option value="premium">Premium</option>
               <option value="expiring">Expiring (7d)</option>
               <option value="suspended">Suspended</option>
             </select>
-          ) : (
+          ) : activeTab === 'orders' ? (
             <select
               value={orderStatusFilter}
               onChange={(e) => setOrderStatusFilter(e.target.value as any)}
@@ -788,7 +984,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <option value="PENDING">PENDING</option>
               <option value="FAILED">FAILED</option>
             </select>
-          )}
+          ) : null}
 
           <button
             type="button"
@@ -881,6 +1077,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           SUSPENDED
                         </span>
                       )}
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: 'var(--radius-full)',
+                          background: 'var(--bg-muted)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {u.transcriptionsCount || 0} uses
+                      </span>
                     </div>
                     <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
                       {u.fullName} • {u.plan === 'premium' ? 'Unlimited' : `${u.unitsRemaining}/${u.totalUnits} credits`} •{' '}
@@ -891,8 +1099,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
+                      onClick={() => setSelectedUser(u)}
+                      title="View user activity & orders"
+                      style={{
+                        padding: '6px 9px',
+                        borderRadius: 'var(--radius-full)',
+                        background: 'var(--bg-muted)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Eye size={11} />
+                      Details
+                    </button>
+                    <button
+                      type="button"
                       disabled={isBusy}
-                      onClick={() => void handleUpdateUserPlan(u.id, 'free', 'monthly')}
+                      onClick={() => void handleUpdateUserPlan(u.id, u.email, 'free', 'monthly')}
                       style={{
                         padding: '6px 10px',
                         borderRadius: 'var(--radius-full)',
@@ -907,7 +1135,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleUpdateUserPlan(u.id, 'pro', 'monthly')}
+                      onClick={() => void handleUpdateUserPlan(u.id, u.email, 'pro', 'monthly')}
                       style={{
                         padding: '6px 10px',
                         borderRadius: 'var(--radius-full)',
@@ -922,7 +1150,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleUpdateUserPlan(u.id, 'premium', 'monthly')}
+                      onClick={() => void handleUpdateUserPlan(u.id, u.email, 'premium', 'monthly')}
                       style={{
                         padding: '6px 10px',
                         borderRadius: 'var(--radius-full)',
@@ -937,7 +1165,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleUpdateUserPlan(u.id, 'premium', 'yearly')}
+                      onClick={() => void handleUpdateUserPlan(u.id, u.email, 'premium', 'yearly')}
                       style={{
                         padding: '6px 10px',
                         borderRadius: 'var(--radius-full)',
@@ -954,7 +1182,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleAddBonusUnits(u.id, 25)}
+                      onClick={() => void handleAddBonusUnits(u.id, u.email, 25)}
                       title="Add +25 bonus units"
                       style={{
                         padding: '6px 9px',
@@ -975,7 +1203,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleAddBonusUnits(u.id, 50)}
+                      onClick={() => void handleAddBonusUnits(u.id, u.email, 50)}
                       title="Add +50 bonus units"
                       style={{
                         padding: '6px 9px',
@@ -996,7 +1224,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleToggleSuspend(u.id, u.status === 'suspended')}
+                      onClick={() => void handleToggleSuspend(u.id, u.email, u.status === 'suspended')}
                       title={u.status === 'suspended' ? 'Reactivate user' : 'Suspend user'}
                       style={{
                         padding: '6px 9px',
@@ -1020,7 +1248,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             })
           )}
         </div>
-      ) : (
+      ) : activeTab === 'orders' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {filteredOrders.length === 0 ? (
             <div className="nexus-card" style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
@@ -1100,6 +1328,165 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               );
             })
           )}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {filteredAuditLogs.length === 0 ? (
+            <div className="nexus-card" style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+              No admin audit events logged yet.
+            </div>
+          ) : (
+            filteredAuditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="nexus-card"
+                style={{
+                  padding: '12px 16px',
+                  background: 'var(--bg-surface-elevated)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 800,
+                        padding: '2px 8px',
+                        borderRadius: 'var(--radius-full)',
+                        textTransform: 'uppercase',
+                        background: 'rgba(99, 102, 241, 0.16)',
+                        color: '#818cf8',
+                      }}
+                    >
+                      {log.action.replace(/_/g, ' ')}
+                    </span>
+                    <strong style={{ fontSize: '12.5px' }}>{log.adminEmail}</strong>
+                    {log.targetEmail && (
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>→ {log.targetEmail}</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '3px', fontFamily: 'monospace' }}>
+                    {JSON.stringify(log.details)}
+                  </div>
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                  {new Date(log.createdAt).toLocaleString('en-IN')}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* User Activity Drawer / Modal */}
+      {selectedUser && (
+        <div
+          onClick={() => setSelectedUser(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.68)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 60,
+            display: 'flex',
+            justifyContent: 'flex-end',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="hide-scrollbar"
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              height: '100%',
+              background: 'var(--bg-surface)',
+              borderLeft: '1px solid var(--border-subtle)',
+              padding: '20px',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <h3 style={{ fontSize: '16px', fontWeight: 800 }}>{selectedUser.fullName}</h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{selectedUser.email}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedUser(null)}
+                style={{
+                  padding: '6px',
+                  borderRadius: 'var(--radius-full)',
+                  background: 'var(--bg-muted)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="nexus-card" style={{ padding: '14px', background: 'var(--bg-surface-elevated)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '12px' }}>
+              <div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>PLAN &amp; STATUS</div>
+                <strong style={{ textTransform: 'uppercase' }}>{selectedUser.plan} ({selectedUser.status})</strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>CREDITS</div>
+                <strong>{selectedUser.plan === 'premium' ? 'Unlimited' : `${selectedUser.unitsRemaining}/${selectedUser.totalUnits}`}</strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>VOICE USES</div>
+                <strong>{selectedUser.transcriptionsCount || 0}</strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>LANGUAGES</div>
+                <strong>{selectedUser.sourceLanguage} → {selectedUser.targetLanguage}</strong>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>JOINED</div>
+                <span>{new Date(selectedUser.createdAt).toLocaleDateString('en-IN')}</span>
+              </div>
+              <div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>LAST ACTIVE</div>
+                <span>{selectedUser.lastActiveAt ? new Date(selectedUser.lastActiveAt).toLocaleString('en-IN') : '—'}</span>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '8px' }}>
+                PAYMENT HISTORY ({(data?.orders || []).filter((o) => o.userId === selectedUser.id).length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {(data?.orders || []).filter((o) => o.userId === selectedUser.id).length === 0 ? (
+                  <div className="nexus-card" style={{ padding: '12px', fontSize: '12px', color: 'var(--text-muted)' }}>
+                    No payment orders for this user.
+                  </div>
+                ) : (
+                  (data?.orders || [])
+                    .filter((o) => o.userId === selectedUser.id)
+                    .map((ord) => (
+                      <div key={ord.orderId} className="nexus-card" style={{ padding: '10px 12px', background: 'var(--bg-surface-elevated)', fontSize: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <strong>{ord.plan.toUpperCase()} ({ord.billingPeriod})</strong>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{ord.orderId}</div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <strong>₹{ord.amountInr}</strong>
+                          <div style={{ fontSize: '10px', color: ord.status === 'PAID' ? 'var(--accent-emerald)' : '#fbbf24' }}>{ord.status}</div>
+                        </div>
+                      </div>
+                    ))
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

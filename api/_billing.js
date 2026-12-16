@@ -276,3 +276,26 @@ export async function verifyAdminUser(req) {
   return authResult;
 }
 
+export async function logAdminAudit({
+  adminEmail,
+  action,
+  targetUserId = null,
+  targetEmail = null,
+  details = {},
+}) {
+  try {
+    await supabaseAdminRequest('admin_audit_logs', {
+      method: 'POST',
+      body: {
+        admin_email: String(adminEmail || '').toLowerCase(),
+        action: String(action || 'unknown'),
+        target_user_id: targetUserId || null,
+        target_email: targetEmail || null,
+        details: details || {},
+      },
+    });
+  } catch {
+    // Non-blocking: never fail primary admin action if audit table is not yet migrated
+  }
+}
+

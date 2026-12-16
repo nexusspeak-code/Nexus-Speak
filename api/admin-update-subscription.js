@@ -1,6 +1,7 @@
 // Vercel Serverless Function: POST /api/admin-update-subscription
 import {
   formatIstDateLabel,
+  logAdminAudit,
   setCorsHeaders,
   supabaseAdminRequest,
   verifyAdminUser,
@@ -25,15 +26,52 @@ export default async function handler(req, res) {
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const userId = typeof body.userId === 'string' ? body.userId.trim() : '';
+    const targetEmail = typeof body.targetEmail === 'string' ? body.targetEmail.trim() : null;
     const action = typeof body.action === 'string' ? body.action.trim() : 'set_plan';
-
-    if (!userId) {
-      return res.status(400).json({ error: 'Missing valid userId' });
-    }
+    const adminEmail = authResult.user?.email || 'admin';
 
     const now = new Date();
     const istToday = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
     const todayStr = `${istToday.getFullYear()}-${String(istToday.getMonth() + 1).padStart(2, '0')}-${String(istToday.getDate()).padStart(2, '0')}`;
+
+    if (action === 'set_maintenance') {
+      const enabled = Boolean(body.enabled);
+      const message =
+        typeof body.message === 'string' && body.message.trim()
+          ? body.message.trim()
+          : 'Server upgrade in progress. We will be back shortly.';
+
+      const saved = await supabaseAdminRequest('app_settings?on_conflict=key', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: {
+          key: 'maintenance_mode',
+          value: { enabled, message },
+          updated_by: adminEmail,
+          updated_at: now.toISOString(),
+        },
+      });
+
+      await logAdminAudit({
+        adminEmail,
+        action: enabled ? 'maintenance_enabled' : 'maintenance_disabled',
+        details: { enabled, message },
+      });
+
+      return res.status(200).json({
+        ok: true,
+        maintenanceMode: {
+          enabled,
+          message,
+          updatedBy: adminEmail,
+          updatedAt: Array.isArray(saved) ? saved[0]?.updated_at : now.toISOString(),
+        },
+      });
+    }
+
+    if (!userId) {
+      return res.status(400).json({ error: 'Missing valid userId' });
+    }
 
     if (action === 'add_bonus') {
       const bonusUnits = typeof body.bonusUnits === 'number' ? Math.floor(body.bonusUnits) : 0;
@@ -67,6 +105,14 @@ export default async function handler(req, res) {
           last_daily_reset: existing?.last_daily_reset || todayStr,
           updated_at: now.toISOString(),
         },
+      });
+
+      await logAdminAudit({
+        adminEmail,
+        action: 'add_bonus_units',
+        targetUserId: userId,
+        targetEmail,
+        details: { bonusUnits, nextRemaining },
       });
 
       return res.status(200).json({
@@ -111,6 +157,14 @@ export default async function handler(req, res) {
           subscription: Array.isArray(created) ? created[0] : created,
         });
       }
+
+      await logAdminAudit({
+        adminEmail,
+        action: nextStatus === 'suspended' ? 'suspend_user' : 'unblock_user',
+        targetUserId: userId,
+        targetEmail,
+        details: { status: nextStatus },
+      });
 
       return res.status(200).json({
         ok: true,
@@ -164,6 +218,14 @@ export default async function handler(req, res) {
         last_daily_reset: todayStr,
         updated_at: now.toISOString(),
       },
+    });
+
+    await logAdminAudit({
+      adminEmail,
+      action: 'update_plan',
+      targetUserId: userId,
+      targetEmail,
+      details: { plan, billingPeriod, totalUnits },
     });
 
     return res.status(200).json({

@@ -119,6 +119,10 @@ export const App: React.FC = () => {
     if (typeof window === 'undefined') return false;
     return isAdminPath(window.location.pathname, window.location.search);
   });
+  const [maintenanceState, setMaintenanceState] = useState<{ enabled: boolean; message: string }>({
+    enabled: false,
+    message: 'Server upgrade in progress. We will be back shortly.',
+  });
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('studio');
   const [isPhonePreview, setIsPhonePreview] = useState<boolean>(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
@@ -257,6 +261,29 @@ export const App: React.FC = () => {
       void import('./components/SettingsScreen');
       void import('./components/KeyboardCompanionModal');
     }, 600);
+
+    // Check global maintenance mode flag from Supabase app_settings
+    supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'maintenance_mode')
+      .maybeSingle()
+      .then(
+        ({ data }) => {
+          if (!isMounted || !data?.value) return;
+          const val = data.value as { enabled?: boolean; message?: string };
+          setMaintenanceState({
+            enabled: Boolean(val.enabled),
+            message:
+              typeof val.message === 'string' && val.message.trim()
+                ? val.message
+                : 'Server upgrade in progress. We will be back shortly.',
+          });
+        },
+        () => {
+          // Non-blocking if app_settings table is not yet created
+        }
+      );
 
     const sessionFailsafeTimer = setTimeout(() => {
       if (isMounted) {
@@ -623,7 +650,70 @@ export const App: React.FC = () => {
 
       {/* Main Shell: Full-Screen SaaS Web App on Desktop, Edge-to-Edge on Mobile/APK, Phone Frame if toggled */}
       <div className={`shell-wrapper ${isPhonePreview ? 'phone-preview-mode' : 'desktop-full-shell'}`}>
-        {legalPage ? (
+        {maintenanceState.enabled && !isAdminRoute ? (
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '24px',
+            }}
+          >
+            <div
+              className="nexus-card"
+              style={{
+                maxWidth: '420px',
+                width: '100%',
+                padding: '28px 24px',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '14px',
+              }}
+            >
+              <img
+                src="./logo.png"
+                alt="Nexus Speak"
+                style={{ width: '52px', height: '52px', borderRadius: '14px', objectFit: 'cover' }}
+              />
+              <h2 style={{ fontSize: '20px', fontWeight: 800 }}>Scheduled Maintenance</h2>
+              <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                {maintenanceState.message}
+              </p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                style={{
+                  padding: '10px 20px',
+                  borderRadius: 'var(--radius-full)',
+                  background: 'var(--grad-primary)',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                }}
+              >
+                Check Again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  window.history.pushState({}, '', '/admin');
+                  setIsAdminRoute(true);
+                }}
+                style={{
+                  background: 'transparent',
+                  color: 'var(--text-muted)',
+                  fontSize: '11.5px',
+                  textDecoration: 'underline',
+                }}
+              >
+                Admin Login
+              </button>
+            </div>
+          </div>
+        ) : legalPage ? (
           <Suspense fallback={null}>
             <LegalPages
               activePage={legalPage}

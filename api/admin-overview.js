@@ -30,7 +30,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const [profiles, subscriptions, orders, transcriptions] = await Promise.all([
+    const [profiles, subscriptions, orders, transcriptions, auditLogs, appSettings] = await Promise.all([
       supabaseAdminRequest(
         'profiles?select=id,email,full_name,source_language,target_language,created_at&order=created_at.desc&limit=250',
         { method: 'GET' }
@@ -41,7 +41,15 @@ export default async function handler(req, res) {
         { method: 'GET' }
       ).catch(() => []),
       supabaseAdminRequest(
-        'transcriptions?select=id,mode,source_language,created_at&order=created_at.desc&limit=500',
+        'transcriptions?select=id,user_id,mode,source_language,created_at&order=created_at.desc&limit=500',
+        { method: 'GET' }
+      ).catch(() => []),
+      supabaseAdminRequest(
+        'admin_audit_logs?select=*&order=created_at.desc&limit=100',
+        { method: 'GET' }
+      ).catch(() => []),
+      supabaseAdminRequest(
+        'app_settings?key=eq.maintenance_mode&select=*',
         { method: 'GET' }
       ).catch(() => []),
     ]);
@@ -50,6 +58,17 @@ export default async function handler(req, res) {
     const subList = Array.isArray(subscriptions) ? subscriptions : [];
     const orderList = Array.isArray(orders) ? orders : [];
     const txList = Array.isArray(transcriptions) ? transcriptions : [];
+    const auditList = Array.isArray(auditLogs) ? auditLogs : [];
+    const maintenanceRow = Array.isArray(appSettings) ? appSettings[0] : null;
+    const maintenanceMode = {
+      enabled: Boolean(maintenanceRow?.value?.enabled),
+      message:
+        typeof maintenanceRow?.value?.message === 'string' && maintenanceRow.value.message.trim()
+          ? maintenanceRow.value.message
+          : 'Server upgrade in progress. We will be back shortly.',
+      updatedBy: maintenanceRow?.updated_by || null,
+      updatedAt: maintenanceRow?.updated_at || null,
+    };
 
     const subByUser = new Map();
     for (const sub of subList) {
@@ -61,8 +80,20 @@ export default async function handler(req, res) {
       emailByUser.set(prof.id, prof.email);
     }
 
+    const txStatsByUser = new Map();
+    for (const t of txList) {
+      if (!t.user_id) continue;
+      const prev = txStatsByUser.get(t.user_id) || { count: 0, lastActiveAt: null };
+      prev.count += 1;
+      if (!prev.lastActiveAt || new Date(t.created_at).getTime() > new Date(prev.lastActiveAt).getTime()) {
+        prev.lastActiveAt = t.created_at;
+      }
+      txStatsByUser.set(t.user_id, prev);
+    }
+
     const users = profileList.map((prof) => {
       const sub = subByUser.get(prof.id);
+      const txStats = txStatsByUser.get(prof.id);
       return {
         id: prof.id,
         email: prof.email,
@@ -78,6 +109,8 @@ export default async function handler(req, res) {
         provider: sub?.provider || 'free',
         expiresAt: sub?.expires_at || null,
         resetDate: sub?.reset_date || 'Daily 12:00 AM IST',
+        transcriptionsCount: txStats?.count || 0,
+        lastActiveAt: txStats?.lastActiveAt || sub?.updated_at || prof.created_at,
       };
     });
 
@@ -178,6 +211,16 @@ export default async function handler(req, res) {
       },
       users,
       orders: enrichedOrders,
+      auditLogs: auditList.map((a) => ({
+        id: a.id,
+        adminEmail: a.admin_email,
+        action: a.action,
+        targetUserId: a.target_user_id || null,
+        targetEmail: a.target_email || null,
+        details: a.details || {},
+        createdAt: a.created_at,
+      })),
+      maintenanceMode,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to load admin overview' });

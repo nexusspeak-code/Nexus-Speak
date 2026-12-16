@@ -3,6 +3,7 @@ import {
   activatePaidOrder,
   getAllowedAdminEmails,
   getCashfreeConfig,
+  logAdminAudit,
   setCorsHeaders,
   supabaseAdminRequest,
   verifySupabaseBearerUser,
@@ -87,6 +88,15 @@ export default async function handler(req, res) {
         paidAmount: cfOrder.order_amount,
         rawEvent: cfOrder,
       });
+
+      if (isAdmin) {
+        await logAdminAudit({
+          adminEmail: user.email,
+          action: 'verify_order_paid',
+          targetUserId: localOrder.user_id,
+          details: { orderId, amountInr: localOrder.amount_inr },
+        });
+      }
 
       return res.status(200).json({
         paid: true,

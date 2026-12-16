@@ -273,3 +273,40 @@ grant execute on function public.refresh_subscription_status() to authenticated;
 
 revoke all on function public.consume_credit_unit() from public;
 grant execute on function public.consume_credit_unit() to authenticated;
+
+-- 10. Admin Activity / Audit Log (Service-Role Only)
+create table if not exists public.admin_audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  admin_email text not null,
+  action text not null,
+  target_user_id uuid,
+  target_email text,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_audit_logs enable row level security;
+
+-- 11. Global App Settings (e.g., Maintenance Mode)
+create table if not exists public.app_settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_settings enable row level security;
+
+drop policy if exists "Anyone can read app settings" on public.app_settings;
+create policy "Anyone can read app settings"
+  on public.app_settings for select
+  to anon, authenticated
+  using (true);
+
+insert into public.app_settings (key, value, updated_by)
+values (
+  'maintenance_mode',
+  '{"enabled": false, "message": "Server upgrade in progress. We will be back shortly."}'::jsonb,
+  'system'
+)
+on conflict (key) do nothing;
