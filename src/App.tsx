@@ -75,6 +75,9 @@ const LegalPages = lazy(() =>
 const AdminDashboard = lazy(() =>
   import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
+const InAppFloatingBubble = lazy(() =>
+  import('./components/InAppFloatingBubble').then((m) => ({ default: m.InAppFloatingBubble }))
+);
 
 function isAdminPath(pathname: string, search = ''): boolean {
   const clean = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
@@ -973,6 +976,22 @@ export const App: React.FC = () => {
                   />
                 </Suspense>
               )}
+
+              {/* iOS In-App Messenger-style Floating Bubble */}
+              {typeof window !== 'undefined' &&
+                (window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:') && (
+                  <Suspense fallback={null}>
+                    <InAppFloatingBubble
+                      sourceLang={sourceLang}
+                      targetLang={targetLang}
+                      onQuickProcess={async (txt, m) => {
+                        setCurrentMode(m);
+                        await processAudioResult(txt, 2);
+                      }}
+                      onStartVoice={handleStartRecording}
+                    />
+                  </Suspense>
+                )}
 
               {/* Share Modal */}
               {shareText && (
