@@ -33,10 +33,12 @@ export function resolveApiBaseUrl(): string {
   if (envBase && String(envBase).trim()) {
     return String(envBase).trim().replace(/\/$/, '');
   }
-  const isAndroidLocal =
+  const isNativeLocal =
     window.location.protocol === 'file:' ||
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'ionic:' ||
     window.location.hostname === 'appassets.androidplatform.net';
-  if (isAndroidLocal) {
+  if (isNativeLocal) {
     return DEFAULT_VERCEL_API;
   }
   return '';

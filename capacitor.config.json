@@ -1,0 +1,13 @@
+{
+  "appId": "com.nexusspeak.app",
+  "appName": "Nexus Speak",
+  "webDir": "dist",
+  "server": {
+    "iosScheme": "capacitor",
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "always",
+    "allowsLinkPreview": false
+  }
+}

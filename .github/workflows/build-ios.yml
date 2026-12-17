@@ -1,0 +1,52 @@
+name: Build Nexus Speak iOS App (Cloud Mac)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*-ios'
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies & Build Web App
+        run: |
+          npm install
+          npm run build
+
+      - name: Add & Sync Capacitor iOS Project
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/ios --no-save
+          if [ ! -d "ios" ]; then
+            npx cap add ios
+          fi
+          npx cap sync ios
+
+      - name: Configure iOS Microphone & Speech Permissions
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Nexus Speak needs microphone access to transcribe and translate your voice.'" "$PLIST" || \
+          /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'Nexus Speak needs microphone access to transcribe and translate your voice.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Nexus Speak uses speech recognition for real-time voice dictation.'" "$PLIST" || \
+          /usr/libexec/PlistBuddy -c "Set :NSSpeechRecognitionUsageDescription 'Nexus Speak uses speech recognition for real-time voice dictation.'" "$PLIST"
+
+      - name: Build Unsigned iOS Archive (Xcode)
+        run: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO archive -archivePath build/NexusSpeak.xcarchive
+
+      - name: Upload iOS Archive Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexusSpeak-iOS-Archive
+          path: ios/App/build/NexusSpeak.xcarchive

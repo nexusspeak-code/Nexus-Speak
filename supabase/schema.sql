@@ -310,3 +310,7 @@ values (
   'system'
 )
 on conflict (key) do nothing;
+
+grant select on table public.app_settings to anon, authenticated;
+grant select, insert, update, delete on table public.app_settings to service_role;
+grant select, insert, update, delete on table public.admin_audit_logs to service_role;
