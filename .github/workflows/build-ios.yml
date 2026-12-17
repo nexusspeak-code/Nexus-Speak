@@ -26,7 +26,7 @@ jobs:
 
       - name: Add & Sync Capacitor iOS Project
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/ios --no-save
+          npm install @capacitor/core @capacitor/cli @capacitor/ios
           if [ ! -d "ios" ]; then
             npx cap add ios
           fi
