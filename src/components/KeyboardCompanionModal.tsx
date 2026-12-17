@@ -155,39 +155,43 @@ export const KeyboardCompanionModal: React.FC<KeyboardCompanionModalProps> = () 
               target="_blank"
               rel="noopener noreferrer"
               style={{
-                flex: '1 1 190px',
-                padding: '12px 16px',
+                flex: '1 1 auto',
+                padding: '10px 14px',
                 borderRadius: 'var(--radius-full)',
                 background: 'var(--grad-primary)',
                 color: '#ffffff',
                 fontWeight: 700,
-                fontSize: '13px',
+                fontSize: '12px',
+                whiteSpace: 'nowrap',
                 textDecoration: 'none',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
+                gap: '6px',
                 boxShadow: 'var(--shadow-glow)',
               }}
             >
-              <Download size={16} />
+              <Download size={14} />
               <span>Download Android APK</span>
-              <ExternalLink size={13} />
+              <ExternalLink size={12} />
             </a>
 
             <button
               type="button"
               onClick={handleCopyApkLink}
               style={{
-                padding: '12px 14px',
+                flex: '1 1 auto',
+                padding: '10px 14px',
                 borderRadius: 'var(--radius-full)',
                 background: 'var(--bg-surface-elevated)',
                 border: '1px solid var(--border-subtle)',
                 color: 'var(--text-primary)',
                 fontWeight: 600,
                 fontSize: '12px',
+                whiteSpace: 'nowrap',
                 display: 'inline-flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: '6px',
               }}
             >
