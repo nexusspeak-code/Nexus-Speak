@@ -444,8 +444,11 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
           onClick={() => setShowLangModal(null)}
         >
           <div
+            className="hide-scrollbar"
             style={{
               width: '100%',
+              maxHeight: 'calc(100% - 16px)',
+              overflowY: 'auto',
               background: 'var(--bg-surface-elevated)',
               borderTopLeftRadius: 'var(--radius-xl)',
               borderTopRightRadius: 'var(--radius-xl)',
