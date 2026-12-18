@@ -83,12 +83,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           padding: '14px 16px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
           <div
             style={{
               width: '40px',
               height: '40px',
               borderRadius: '50%',
+              flexShrink: 0,
               background: 'var(--grad-primary)',
               color: '#ffffff',
               display: 'flex',

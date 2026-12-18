@@ -100,10 +100,11 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
             onClick={() => setShowLangModal('source')}
             style={{
               flex: 1,
+              minWidth: 0,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'flex-start',
-              padding: '10px 12px',
+              padding: '10px 10px',
               borderRadius: 'var(--radius-md)',
               background: 'var(--bg-surface)',
               border: '1px solid var(--border-subtle)',
@@ -166,10 +167,11 @@ export const HomeVoiceStudio: React.FC<HomeVoiceStudioProps> = ({
             onClick={() => currentMode !== 'transcribe' && setShowLangModal('target')}
             style={{
               flex: 1,
+              minWidth: 0,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'flex-start',
-              padding: '10px 12px',
+              padding: '10px 10px',
               borderRadius: 'var(--radius-md)',
               background: currentMode === 'transcribe' ? 'var(--bg-disabled)' : 'var(--bg-surface)',
               border: '1px solid var(--border-subtle)',
