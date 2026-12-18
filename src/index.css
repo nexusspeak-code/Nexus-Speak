@@ -548,10 +548,10 @@ input, textarea, select {
 .bottom-nav {
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  margin: 0 14px calc(10px + env(safe-area-inset-bottom, 0px));
-  padding: 7px 10px;
-  border-radius: 28px;
+  justify-content: space-between;
+  margin: 0 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 6px;
+  border-radius: 26px;
   background: rgba(15, 23, 42, 0.62);
   backdrop-filter: blur(26px) saturate(180%);
   -webkit-backdrop-filter: blur(26px) saturate(180%);
@@ -567,16 +567,19 @@ input, textarea, select {
 }
 
 .nav-tab-btn {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
   color: var(--text-muted);
-  padding: 7px 12px;
+  padding: 6px 4px;
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  white-space: nowrap;
   transition: background 180ms ease, color 180ms ease, transform 140ms ease;
   position: relative;
 }
@@ -612,10 +615,12 @@ input, textarea, select {
 
 .mode-pill {
   flex: 1;
-  padding: 8px 12px;
+  min-width: 0;
+  padding: 7px 8px;
   border-radius: var(--radius-full);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--text-secondary);
   display: flex;
   align-items: center;

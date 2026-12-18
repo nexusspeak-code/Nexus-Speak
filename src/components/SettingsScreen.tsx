@@ -100,9 +100,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           >
             {user.name.charAt(0)}
           </div>
-          <div>
-            <h4 style={{ fontSize: '14px', fontWeight: 700 }}>{user.name}</h4>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h4 style={{ fontSize: '14px', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.name}</h4>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {user.isGuest ? 'Guest Session' : user.email}
             </span>
           </div>
@@ -121,6 +121,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             display: 'flex',
             alignItems: 'center',
             gap: '5px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
         >
           <LogOut size={12} />
